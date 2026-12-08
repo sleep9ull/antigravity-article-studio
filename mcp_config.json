@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "article-studio": {
+      "command": "bash",
+      "args": [
+        "${PLUGIN_ROOT}/scripts/run-mcp.sh",
+        "--data-dir=${PLUGIN_DATA}",
+        "--html=${PLUGIN_ROOT}/web/dist/app.html"
+      ],
+      "cwd": "${PLUGIN_ROOT}"
+    }
+  }
+}

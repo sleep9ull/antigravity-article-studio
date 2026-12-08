@@ -1,0 +1,300 @@
+import { isRecord } from './storage.js';
+import type { AiActionType, ArticleDetail, LsEnv } from './types.js';
+
+export interface DispatchResult {
+  dispatched: boolean;
+  conversationId?: string;
+  runState?: string;
+  summary?: string;
+  prompt: string;
+  fallbackReason?: string;
+}
+
+export interface PollResult {
+  conversationId: string;
+  runState: string;
+  summary: string;
+  updateTime: string;
+  done: boolean;
+  error?: string;
+}
+
+function getFileContent(detail: ArticleDetail, fileName: string): string {
+  const found = detail.files.find((f) => f.file === fileName);
+  return found?.content ?? '';
+}
+
+function getFilePath(detail: ArticleDetail, fileName: string): string {
+  const found = detail.files.find((f) => f.file === fileName);
+  return found?.path ?? `${detail.article.folderPath}/${fileName}`;
+}
+
+export function buildStage3Prompt(
+  detail: ArticleDetail,
+  action: Exclude<AiActionType, 'generate_derivative'>,
+  instructions?: string,
+): string {
+  const { article } = detail;
+  const topicPath = getFilePath(detail, '01-topic.md');
+  const draftPath = getFilePath(detail, '02-draft.md');
+  const reviewPath = getFilePath(detail, '03-review.md');
+  const polishedPath = getFilePath(detail, '03-polished.md');
+
+  const extra = instructions?.trim() ? `\n### 额外要求\n${instructions.trim()}\n` : '';
+
+  let taskInstructions = '';
+  if (action === 'review_only') {
+    taskInstructions = `请只执行【深度审阅与结构诊断】，将详细审阅意见写入 \`03-review.md\`，不要覆盖或生成 \`03-polished.md\`。
+审阅意见应包含：
+1. 核心论点与读者价值评估（是否聚焦、开篇是否抓住注意力）
+2. 结构重组建议（给出更清晰的章节顺序与过渡方案）
+3. 逐段诊断：冗余、跳跃、论证薄弱处与具体修改建议
+4. 标题备选（3～5 个风格不同的备选标题）`;
+  } else if (action === 'polish_light') {
+    taskInstructions = `请执行【轻度润色】，保留原作结构与个人声音，修正语病、优化节奏与 Markdown 排版：
+1. 在 \`03-review.md\` 简要列出本次修改要点与理由。
+2. 将轻度润色后的完整 Markdown 写入 \`03-polished.md\`，不改变原核心论点与结构框架。`;
+  } else if (action === 'custom_stage3') {
+    taskInstructions = `请根据下方【额外要求】处理文章，将审阅说明写入 \`03-review.md\`，并将修改后的完整 Markdown 写入 \`03-polished.md\`。`;
+  } else {
+    taskInstructions = `请执行完整的【AI 审阅 + 重组 + 润色】：
+1. 先输出深度审阅与结构重组方案到 \`03-review.md\`（核心论点评估、结构重组原因、关键修改清单、备选标题）。
+2. 再输出重组与润色后的完整出版级 Markdown 正文到 \`03-polished.md\`：
+   - 保留作者原始洞见、案例与个人表达质感，不做空洞模板化改写；
+   - 优化段落顺序、小标题层级、转折衔接与节奏张力；
+   - 确保 Markdown 格式干净准确。`;
+  }
+
+  return `你正在协助用户在 Article Studio 中处理文章《${article.title}》（article_id: \`${article.id}\`）。
+
+### 文章文件位置
+- 01 选题大纲：\`${topicPath}\`
+- 02 人类初稿（只读，严禁修改）：\`${draftPath}\`
+- 03 审阅意见（输出）：\`${reviewPath}\`
+- 03 重组润色稿（输出）：\`${polishedPath}\`
+
+### 任务要求
+${taskInstructions}
+${extra}
+### 执行约束（务必遵守）
+1. 请先使用 \`article-studio\` MCP 工具 \`read_article_stage\`（或直接读取上述路径）读取 \`01-topic.md\` 和 \`02-draft.md\`（若已有 \`03-polished.md\` 也请参考）。
+2. **绝对不要修改或覆盖 \`02-draft.md\`**（人类初稿必须保持原样）。
+3. 完成后请使用 \`write_article_stage\`（或直接写入上述文件）保存结果到对应的 \`03-review.md\` / \`03-polished.md\`，并在回复中简要总结修改要点。`;
+}
+
+export function buildStage4Prompt(
+  detail: ArticleDetail,
+  targetFile: string,
+  sourceStage: '03-polished.md' | '02-draft.md',
+  instructions?: string,
+): string {
+  const { article } = detail;
+  const topicPath = getFilePath(detail, '01-topic.md');
+  const resolvedSource =
+    sourceStage === '03-polished.md' && getFileContent(detail, '03-polished.md').trim()
+      ? '03-polished.md'
+      : '02-draft.md';
+  const sourcePath = getFilePath(detail, resolvedSource);
+  const targetPath = getFilePath(detail, targetFile);
+
+  let presetGuidance = '';
+  if (targetFile === '04-en.md') {
+    presetGuidance = `目标格式为【地道英文完整稿 (English Edition)】：
+- 不要逐字硬译，请以英文母语技术/专栏写作者的节奏与表达重写；
+- 保留原文技术准确度、核心观点与案例质感；
+- 适配英文读者的标题风格、段落过渡与 Markdown 排版。`;
+  } else if (targetFile === '04-x-thread.md') {
+    presetGuidance = `目标格式为【X / Twitter 长推文串 (Thread)】：
+- 提炼最吸引人的 Hook 作为首条推文；
+- 拆分为编号清晰的 6～12 条推文（1/N, 2/N ...），每条聚焦一个要点；
+- 结尾给出总结与互动引导。`;
+  } else if (targetFile === '04-newsletter.md' || targetFile === '04-wechat.md') {
+    presetGuidance = `目标格式为【长图文通讯 / 公众号推送版】：
+- 增加适合快速阅读的导语摘要、重点金句加粗与清晰小节提示；
+- 保持移动端阅读节奏。`;
+  } else {
+    presetGuidance = `目标文件为 \`${targetFile}\`，请根据文件名及下方具体要求生成高质量衍生稿。`;
+  }
+
+  const extra = instructions?.trim() ? `\n### 具体要求\n${instructions.trim()}\n` : '';
+
+  return `你正在协助用户在 Article Studio 中为文章《${article.title}》（article_id: \`${article.id}\`）生成第 04 阶段衍生稿。
+
+### 文章文件位置
+- 01 选题背景：\`${topicPath}\`
+- 参考源稿（${resolvedSource}）：\`${sourcePath}\`
+- 目标衍生稿（输出）：\`${targetPath}\`
+
+### 衍生稿要求
+${presetGuidance}
+${extra}
+### 执行约束（务必遵守）
+1. 请先使用 \`article-studio\` MCP 工具 \`read_article_stage\`（或直接读取上述路径）读取 \`01-topic.md\` 和 \`${resolvedSource}\`。
+2. **严禁修改 \`02-draft.md\`**。
+3. 使用 \`write_article_stage\`（\`article_id: "${article.id}"\`, \`file: "${targetFile}"\`）保存完整的 Markdown 衍生稿。`;
+}
+
+export async function dispatchConversation(
+  lsEnv: LsEnv | null,
+  params: {
+    title: string;
+    prompt: string;
+    model: string;
+    tags: string[];
+  },
+): Promise<DispatchResult> {
+  if (!lsEnv || !lsEnv.address || !lsEnv.csrfToken) {
+    return {
+      dispatched: false,
+      prompt: params.prompt,
+      fallbackReason:
+        'Antigravity Language Server connection details are unavailable in this session. You can run via chat or copy the prompt.',
+    };
+  }
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 10_000);
+
+  try {
+    const body: Record<string, unknown> = {
+      title: params.title,
+      model: params.model,
+      tags: ['article-studio', ...params.tags],
+      prompt: [{ text: params.prompt }],
+    };
+    if (lsEnv.projectId) {
+      body.projectId = lsEnv.projectId;
+    }
+
+    const res = await fetch(
+      `http://${lsEnv.address}/product.v1.ConversationService/CreateConversation`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Connect-Protocol-Version': '1',
+          'x-antigravity-csrf-token': lsEnv.csrfToken,
+        },
+        body: JSON.stringify(body),
+        signal: controller.signal,
+      },
+    );
+
+    const text = await res.text();
+    if (!res.ok) {
+      return {
+        dispatched: false,
+        prompt: params.prompt,
+        fallbackReason: `CreateConversation returned HTTP ${res.status}: ${text.slice(0, 200)}`,
+      };
+    }
+
+    const parsed: unknown = JSON.parse(text);
+    const conv =
+      isRecord(parsed) && isRecord(parsed.conversation) ? parsed.conversation : null;
+    const convId = conv && typeof conv.id === 'string' ? conv.id : '';
+    const state = conv && isRecord(conv.state) ? conv.state : null;
+    const runState = state && typeof state.runState === 'string' ? state.runState : 'RUN_STATE_RUNNING';
+    const summary = state && typeof state.summary === 'string' ? state.summary : '';
+
+    if (!convId) {
+      return {
+        dispatched: false,
+        prompt: params.prompt,
+        fallbackReason: 'CreateConversation succeeded but did not return a conversation ID.',
+      };
+    }
+
+    return {
+      dispatched: true,
+      conversationId: convId,
+      runState,
+      summary,
+      prompt: params.prompt,
+    };
+  } catch (err) {
+    return {
+      dispatched: false,
+      prompt: params.prompt,
+      fallbackReason: err instanceof Error ? err.message : String(err),
+    };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function pollConversation(
+  lsEnv: LsEnv | null,
+  conversationId: string,
+): Promise<PollResult> {
+  if (!lsEnv || !lsEnv.address || !lsEnv.csrfToken) {
+    return {
+      conversationId,
+      runState: 'RUN_STATE_UNKNOWN',
+      summary: '',
+      updateTime: '',
+      done: true,
+      error: 'Antigravity Language Server connection details unavailable.',
+    };
+  }
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 8_000);
+
+  try {
+    const res = await fetch(
+      `http://${lsEnv.address}/product.v1.ConversationService/GetConversation`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Connect-Protocol-Version': '1',
+          'x-antigravity-csrf-token': lsEnv.csrfToken,
+        },
+        body: JSON.stringify({ conversationId }),
+        signal: controller.signal,
+      },
+    );
+
+    const text = await res.text();
+    if (!res.ok) {
+      return {
+        conversationId,
+        runState: 'RUN_STATE_ERROR',
+        summary: '',
+        updateTime: '',
+        done: true,
+        error: `GetConversation HTTP ${res.status}: ${text.slice(0, 180)}`,
+      };
+    }
+
+    const parsed: unknown = JSON.parse(text);
+    const conv =
+      isRecord(parsed) && isRecord(parsed.conversation) ? parsed.conversation : parsed;
+    const state = isRecord(conv) && isRecord(conv.state) ? conv.state : null;
+    const runState =
+      state && typeof state.runState === 'string' ? state.runState : 'RUN_STATE_IDLE';
+    const summary = state && typeof state.summary === 'string' ? state.summary : '';
+    const updateTime = state && typeof state.updateTime === 'string' ? state.updateTime : '';
+    const done = runState !== 'RUN_STATE_RUNNING';
+
+    return {
+      conversationId,
+      runState,
+      summary,
+      updateTime,
+      done,
+    };
+  } catch (err) {
+    return {
+      conversationId,
+      runState: 'RUN_STATE_ERROR',
+      summary: '',
+      updateTime: '',
+      done: false,
+      error: err instanceof Error ? err.message : String(err),
+    };
+  } finally {
+    clearTimeout(timer);
+  }
+}

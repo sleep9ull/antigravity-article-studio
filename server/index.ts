@@ -1,0 +1,838 @@
+#!/usr/bin/env node
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
+import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
+import { existsSync, mkdirSync, readFileSync, statSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { z } from 'zod';
+import {
+  buildStage3Prompt,
+  buildStage4Prompt,
+  dispatchConversation,
+  pollConversation,
+} from './antigravity.js';
+import {
+  buildOverviewStats,
+  createArticle,
+  createDerivativeFile,
+  deleteArticle,
+  deleteDerivativeFile,
+  detectObsidianVaults,
+  getArticleDetail,
+  matchesStageFilter,
+  openInObsidian,
+  pickWorkspaceDirMac,
+  readStageFile,
+  saveStageFile,
+  scanWorkspace,
+  upgradeLegacyArticle,
+} from './obsidian.js';
+import {
+  defaultDataDir,
+  ensureDir,
+  listJobs,
+  loadConfig,
+  readLsEnv,
+  saveConfig,
+  upsertAiJob,
+} from './storage.js';
+import type {
+  AiActionType,
+  AiJobRecord,
+  StageId,
+  StudioOverviewPayload,
+} from './types.js';
+
+const __dirname = dirname(fileURLToPath(import.meta.url));
+const APP_URI = 'ui://article-studio/app.html';
+const APP_MIME = 'text/html;profile=mcp-app';
+
+interface CliArgs {
+  dataDir: string;
+  htmlPath: string;
+  pluginRoot: string;
+}
+
+function parseCliArgs(argv: readonly string[]): CliArgs {
+  let dataDir = process.env.PLUGIN_DATA || defaultDataDir();
+  let htmlPath =
+    process.env.ARTICLE_STUDIO_APP_HTML ||
+    join(__dirname, '..', '..', 'web', 'dist', 'app.html');
+  let pluginRoot =
+    process.env.ARTICLE_STUDIO_PLUGIN_ROOT || join(__dirname, '..', '..');
+
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i];
+    if (arg.startsWith('--data-dir=')) {
+      const val = arg.slice('--data-dir='.length).trim();
+      if (val) dataDir = val;
+    } else if (arg === '--data-dir' && argv[i + 1]) {
+      dataDir = argv[++i];
+    } else if (arg.startsWith('--html=')) {
+      const val = arg.slice('--html='.length).trim();
+      if (val) htmlPath = val;
+    } else if (arg === '--html' && argv[i + 1]) {
+      htmlPath = argv[++i];
+    } else if (arg.startsWith('--plugin-root=')) {
+      const val = arg.slice('--plugin-root='.length).trim();
+      if (val) pluginRoot = val;
+    } else if (arg === '--plugin-root' && argv[i + 1]) {
+      pluginRoot = argv[++i];
+    }
+  }
+
+  return { dataDir, htmlPath, pluginRoot };
+}
+
+function readPluginVersion(pluginRoot: string): string {
+  try {
+    const raw = JSON.parse(readFileSync(join(pluginRoot, 'plugin.json'), 'utf8')) as {
+      version?: unknown;
+    };
+    if (typeof raw.version === 'string' && raw.version.trim()) {
+      return raw.version.trim();
+    }
+  } catch {
+    // fallback
+  }
+  return '0.1.0';
+}
+
+function loadAppHtml(htmlPath: string): string {
+  if (!existsSync(htmlPath)) {
+    return `<!doctype html><html><body style="font-family:system-ui;padding:24px"><h3>Article Studio UI bundle missing</h3><p>Expected HTML at: <code>${htmlPath}</code></p><p>Run <code>npm run build:web</code> inside the plugin directory.</p></body></html>`;
+  }
+  return readFileSync(htmlPath, 'utf8');
+}
+
+function okResult(text: string, structuredContent?: Record<string, unknown>): CallToolResult {
+  return {
+    content: [{ type: 'text', text }],
+    ...(structuredContent !== undefined ? { structuredContent } : {}),
+  };
+}
+
+function errResult(message: string): CallToolResult {
+  return {
+    isError: true,
+    content: [{ type: 'text', text: message }],
+  };
+}
+
+function resolveUserPath(rawPath: string): string {
+  const trimmed = rawPath.trim();
+  if (trimmed === '~') return homedir();
+  if (trimmed.startsWith('~/')) return join(homedir(), trimmed.slice(2));
+  return resolve(trimmed);
+}
+
+function buildOverviewPayload(
+  dataDir: string,
+  initialTarget?: StudioOverviewPayload['initialTarget'],
+): StudioOverviewPayload {
+  const config = loadConfig(dataDir);
+  const workspaceExists = Boolean(
+    config.workspaceDir &&
+      existsSync(config.workspaceDir) &&
+      statSync(config.workspaceDir).isDirectory(),
+  );
+  const { articles, activityMap } = workspaceExists
+    ? scanWorkspace(config.workspaceDir)
+    : { articles: [], activityMap: new Map() };
+  const stats = buildOverviewStats(articles, activityMap);
+  const detectedVaults = detectObsidianVaults();
+  const activeJobs = listJobs(dataDir).filter((j) => j.status === 'running');
+
+  return {
+    workspaceDir: config.workspaceDir,
+    workspaceExists,
+    defaultModel: config.defaultModel,
+    stats,
+    articles,
+    detectedVaults,
+    activeJobs,
+    ...(initialTarget ? { initialTarget } : {}),
+  };
+}
+
+function formatOverviewText(payload: StudioOverviewPayload): string {
+  if (!payload.workspaceDir) {
+    return 'Article Studio is ready. No Obsidian workspace folder is selected yet — choose one in the Article Studio panel.';
+  }
+  if (!payload.workspaceExists) {
+    return `Configured Obsidian workspace folder does not exist: ${payload.workspaceDir}`;
+  }
+  const { stats, articles } = payload;
+  const lines = [
+    `Article Studio (${payload.workspaceDir}) — ${stats.totalArticles} article(s), ${stats.totalWords} words total (~${stats.totalReadingMinutes} min read), ${stats.totalDerivatives} derivative(s).`,
+  ];
+  for (const a of articles.slice(0, 15)) {
+    const flags = [
+      a.stages.topic ? '01' : '--',
+      a.stages.draft ? '02' : '--',
+      a.stages.polished ? '03' : '--',
+      a.stages.derivativesCount > 0 ? `04(${a.stages.derivativesCount})` : '--',
+    ].join('/');
+    lines.push(
+      `- [${a.id}] ${a.title} | ${a.primaryWordCount} words | ${a.status} | stages: ${flags} | updated: ${a.updatedAt}`,
+    );
+  }
+  if (articles.length > 15) {
+    lines.push(`... and ${articles.length - 15} more article(s).`);
+  }
+  return lines.join('\n');
+}
+
+function requireWorkspaceDir(dataDir: string): string {
+  const config = loadConfig(dataDir);
+  if (!config.workspaceDir) {
+    throw new Error('No Obsidian workspace folder configured. Open Article Studio settings to pick one first.');
+  }
+  if (!existsSync(config.workspaceDir) || !statSync(config.workspaceDir).isDirectory()) {
+    throw new Error(`Configured Obsidian workspace folder does not exist: ${config.workspaceDir}`);
+  }
+  return config.workspaceDir;
+}
+
+const { dataDir, htmlPath, pluginRoot } = parseCliArgs(process.argv.slice(2));
+ensureDir(dataDir);
+const pluginVersion = readPluginVersion(pluginRoot);
+
+const server = new McpServer({
+  name: 'article-studio',
+  version: pluginVersion,
+});
+
+// UI resource served fresh on each open (mime: text/html;profile=mcp-app)
+server.registerResource(
+  'article-studio-app',
+  APP_URI,
+  {
+    title: 'Article Studio',
+    description: 'Obsidian-backed 4-stage Markdown writing studio and editorial overview',
+    mimeType: APP_MIME,
+    _meta: {
+      ui: {
+        prefersBorder: false,
+      },
+    },
+  },
+  async (uri) => ({
+    contents: [
+      {
+        uri: uri.href,
+        mimeType: APP_MIME,
+        text: loadAppHtml(htmlPath),
+        _meta: {
+          ui: {
+            prefersBorder: false,
+          },
+        },
+      },
+    ],
+  }),
+);
+
+// 1. Primary UI Entrypoint (Model + App)
+server.registerTool(
+  'open_article_studio',
+  {
+    title: 'Article Studio',
+    description:
+      'Open the Article Studio writing workbench (Overview dashboard or a specific article stage in Obsidian Markdown workspace).',
+    inputSchema: {
+      article_id: z
+        .string()
+        .optional()
+        .describe('Optional article ID (folder name) to open directly in the workbench.'),
+      stage: z
+        .enum(['01', '02', '03', '04'])
+        .optional()
+        .describe('Optional initial stage tab (01 topic, 02 draft, 03 review/polish, 04 derivatives).'),
+      view: z
+        .enum(['overview', 'workbench'])
+        .optional()
+        .describe('Optional initial view: overview dashboard or article workbench.'),
+    },
+    _meta: {
+      ui: {
+        resourceUri: APP_URI,
+      },
+      'com.google.antigravity/ui': {
+        entrypoints: [
+          { type: 'global', title: 'Article Studio' },
+          { type: 'aux_pane', title: 'Article Studio' },
+        ],
+      },
+    },
+  },
+  async (args) => {
+    const initialTarget: StudioOverviewPayload['initialTarget'] =
+      args.article_id || args.stage || args.view
+        ? {
+            articleId: args.article_id?.trim() || undefined,
+            stage: args.stage as StageId | undefined,
+            view: args.view ?? (args.article_id ? 'workbench' : 'overview'),
+          }
+        : undefined;
+
+    const payload = buildOverviewPayload(dataDir, initialTarget);
+    return okResult(formatOverviewText(payload), payload as unknown as Record<string, unknown>);
+  },
+);
+
+// 2. Model + App: list articles
+server.registerTool(
+  'list_articles',
+  {
+    title: 'List Articles',
+    description: 'List articles in the configured Obsidian Article Studio folder with word counts and stage status.',
+    inputSchema: {
+      stage: z
+        .enum(['all', 'topic', 'draft', 'polished', 'derivatives', 'published'])
+        .optional()
+        .describe('Optional stage filter.'),
+      query: z
+        .string()
+        .optional()
+        .describe('Optional search query matching title, tags, or folder name.'),
+    },
+  },
+  async (args) => {
+    try {
+      const workspaceDir = requireWorkspaceDir(dataDir);
+      const { articles } = scanWorkspace(workspaceDir);
+      const q = args.query?.trim().toLowerCase() || '';
+      const filtered = articles.filter((a) => {
+        if (!matchesStageFilter(a, args.stage)) return false;
+        if (!q) return true;
+        return (
+          a.title.toLowerCase().includes(q) ||
+          a.id.toLowerCase().includes(q) ||
+          a.tags.some((t) => t.toLowerCase().includes(q))
+        );
+      });
+
+      const summaryLines = filtered.map(
+        (a) =>
+          `- [${a.id}] ${a.title} | status: ${a.status} | ${a.primaryWordCount} words | updated: ${a.updatedAt}`,
+      );
+      return okResult(
+        filtered.length
+          ? `Found ${filtered.length} article(s):\n${summaryLines.join('\n')}`
+          : 'No matching articles found.',
+        { workspaceDir, articles: filtered },
+      );
+    } catch (err) {
+      return errResult(err instanceof Error ? err.message : String(err));
+    }
+  },
+);
+
+// 3. Model + App: read article stage
+server.registerTool(
+  'read_article_stage',
+  {
+    title: 'Read Article Stage',
+    description:
+      'Read the Markdown content of a specific stage file (01-topic.md, 02-draft.md, 03-review.md, 03-polished.md, or 04-*.md) for an article.',
+    inputSchema: {
+      article_id: z.string().describe('Article ID (folder name or legacy:<filename>).'),
+      file: z
+        .string()
+        .describe('Stage filename: 01-topic.md, 02-draft.md, 03-review.md, 03-polished.md, or 04-*.md'),
+    },
+  },
+  async (args) => {
+    try {
+      const workspaceDir = requireWorkspaceDir(dataDir);
+      const stageFile = readStageFile(workspaceDir, args.article_id, args.file);
+      return okResult(
+        stageFile.exists
+          ? `# ${stageFile.file} (${stageFile.wordCount} words)\nPath: ${stageFile.path}\n\n${stageFile.content}`
+          : `${stageFile.file} does not exist yet at ${stageFile.path}.`,
+        { stageFile },
+      );
+    } catch (err) {
+      return errResult(err instanceof Error ? err.message : String(err));
+    }
+  },
+);
+
+// 4. Model + App: write article stage (protects non-empty 02-draft.md)
+server.registerTool(
+  'write_article_stage',
+  {
+    title: 'Write Article Stage',
+    description:
+      'Write Markdown content to a stage file (01-topic.md, 03-review.md, 03-polished.md, 04-*.md). Writing to a non-empty 02-draft.md is blocked unless allow_overwrite_draft is true.',
+    inputSchema: {
+      article_id: z.string().describe('Article ID (folder name).'),
+      file: z.string().describe('Target stage filename (e.g. 03-review.md, 03-polished.md, 04-en.md).'),
+      content: z.string().describe('Full Markdown content to write.'),
+      allow_overwrite_draft: z
+        .boolean()
+        .optional()
+        .describe('Must be true to overwrite a non-empty 02-draft.md human draft.'),
+    },
+  },
+  async (args) => {
+    try {
+      const workspaceDir = requireWorkspaceDir(dataDir);
+      if (args.file === '02-draft.md' && !args.allow_overwrite_draft) {
+        const existing = readStageFile(workspaceDir, args.article_id, '02-draft.md');
+        if (existing.exists && existing.content.trim().length > 0) {
+          return errResult(
+            'Refusing to overwrite non-empty human draft (02-draft.md). Write to 03-polished.md instead, or pass allow_overwrite_draft: true if the user explicitly requested editing 02-draft.md.',
+          );
+        }
+      }
+      const detail = saveStageFile(workspaceDir, args.article_id, args.file, args.content);
+      const saved = detail.files.find((f) => f.file === args.file);
+      return okResult(
+        `Saved ${args.file} for "${detail.article.title}" (${saved?.wordCount ?? 0} words).`,
+        { detail },
+      );
+    } catch (err) {
+      return errResult(err instanceof Error ? err.message : String(err));
+    }
+  },
+);
+
+// --- App-only tools (visibility: ["app"]) ---
+
+const APP_ONLY_META = {
+  ui: { visibility: ['app'] as Array<'app' | 'model'> },
+};
+
+server.registerTool(
+  'app_get_overview',
+  {
+    title: 'App Get Overview',
+    description: 'Internal UI tool: fetch full workspace overview, stats, and article list.',
+    inputSchema: {},
+    _meta: APP_ONLY_META,
+  },
+  async () => {
+    const payload = buildOverviewPayload(dataDir);
+    return okResult('Overview loaded.', payload as unknown as Record<string, unknown>);
+  },
+);
+
+server.registerTool(
+  'app_set_workspace',
+  {
+    title: 'App Set Workspace',
+    description: 'Internal UI tool: configure the Obsidian workspace folder.',
+    inputSchema: {
+      workspace_dir: z.string(),
+      create_if_missing: z.boolean().optional(),
+    },
+    _meta: APP_ONLY_META,
+  },
+  async (args) => {
+    try {
+      const resolved = resolveUserPath(args.workspace_dir);
+      if (!existsSync(resolved)) {
+        if (args.create_if_missing) {
+          mkdirSync(resolved, { recursive: true });
+        } else {
+          return errResult(`Directory does not exist: ${resolved}`);
+        }
+      } else if (!statSync(resolved).isDirectory()) {
+        return errResult(`Path is not a directory: ${resolved}`);
+      }
+      saveConfig(dataDir, { workspaceDir: resolved });
+      const payload = buildOverviewPayload(dataDir);
+      return okResult(`Workspace set to ${resolved}`, payload as unknown as Record<string, unknown>);
+    } catch (err) {
+      return errResult(err instanceof Error ? err.message : String(err));
+    }
+  },
+);
+
+server.registerTool(
+  'app_pick_workspace_dir',
+  {
+    title: 'App Pick Workspace Directory',
+    description: 'Internal UI tool: open native macOS folder picker.',
+    inputSchema: {},
+    _meta: APP_ONLY_META,
+  },
+  async () => {
+    try {
+      const res = await pickWorkspaceDirMac();
+      if (res.cancelled || !res.path) {
+        return okResult('Folder selection cancelled.', { cancelled: true });
+      }
+      saveConfig(dataDir, { workspaceDir: res.path });
+      const payload = buildOverviewPayload(dataDir);
+      return okResult(`Workspace set to ${res.path}`, {
+        cancelled: false,
+        overview: payload,
+      });
+    } catch (err) {
+      return errResult(err instanceof Error ? err.message : String(err));
+    }
+  },
+);
+
+server.registerTool(
+  'app_update_settings',
+  {
+    title: 'App Update Settings',
+    description: 'Internal UI tool: update default AI model or preferences.',
+    inputSchema: {
+      default_model: z.enum(['pro', 'flash', 'flash_lite']).optional(),
+    },
+    _meta: APP_ONLY_META,
+  },
+  async (args) => {
+    const config = saveConfig(dataDir, {
+      ...(args.default_model ? { defaultModel: args.default_model } : {}),
+    });
+    return okResult('Settings saved.', { config });
+  },
+);
+
+server.registerTool(
+  'app_create_article',
+  {
+    title: 'App Create Article',
+    description: 'Internal UI tool: create a new staged article folder.',
+    inputSchema: {
+      title: z.string(),
+      tags: z.array(z.string()).optional(),
+      angle: z.string().optional(),
+      audience: z.string().optional(),
+      topic_notes: z.string().optional(),
+    },
+    _meta: APP_ONLY_META,
+  },
+  async (args) => {
+    try {
+      const workspaceDir = requireWorkspaceDir(dataDir);
+      const detail = createArticle(workspaceDir, {
+        title: args.title,
+        tags: args.tags,
+        angle: args.angle,
+        audience: args.audience,
+        topicNotes: args.topic_notes,
+      });
+      return okResult(`Created article "${detail.article.title}"`, { detail });
+    } catch (err) {
+      return errResult(err instanceof Error ? err.message : String(err));
+    }
+  },
+);
+
+server.registerTool(
+  'app_get_article',
+  {
+    title: 'App Get Article',
+    description: 'Internal UI tool: load full stage files for an article.',
+    inputSchema: {
+      article_id: z.string(),
+    },
+    _meta: APP_ONLY_META,
+  },
+  async (args) => {
+    try {
+      const workspaceDir = requireWorkspaceDir(dataDir);
+      const jobs = listJobs(dataDir, args.article_id);
+      const detail = getArticleDetail(workspaceDir, args.article_id, jobs);
+      return okResult(`Loaded article "${detail.article.title}"`, { detail });
+    } catch (err) {
+      return errResult(err instanceof Error ? err.message : String(err));
+    }
+  },
+);
+
+server.registerTool(
+  'app_save_stage',
+  {
+    title: 'App Save Stage',
+    description: 'Internal UI tool: save a stage file and optional frontmatter metadata.',
+    inputSchema: {
+      article_id: z.string(),
+      file: z.string(),
+      content: z.string(),
+      metadata: z
+        .object({
+          title: z.string().optional(),
+          status: z.enum(['topic', 'draft', 'reviewing', 'polished', 'published']).optional(),
+          tags: z.array(z.string()).optional(),
+          angle: z.string().optional(),
+          audience: z.string().optional(),
+          summary: z.string().optional(),
+        })
+        .optional(),
+    },
+    _meta: APP_ONLY_META,
+  },
+  async (args) => {
+    try {
+      const workspaceDir = requireWorkspaceDir(dataDir);
+      const detail = saveStageFile(
+        workspaceDir,
+        args.article_id,
+        args.file,
+        args.content,
+        args.metadata,
+      );
+      return okResult(`Saved ${args.file}`, { detail });
+    } catch (err) {
+      return errResult(err instanceof Error ? err.message : String(err));
+    }
+  },
+);
+
+server.registerTool(
+  'app_create_derivative',
+  {
+    title: 'App Create Derivative',
+    description: 'Internal UI tool: create a new 04-*.md derivative file.',
+    inputSchema: {
+      article_id: z.string(),
+      slug: z.string(),
+      initial_content: z.string().optional(),
+    },
+    _meta: APP_ONLY_META,
+  },
+  async (args) => {
+    try {
+      const workspaceDir = requireWorkspaceDir(dataDir);
+      const result = createDerivativeFile(
+        workspaceDir,
+        args.article_id,
+        args.slug,
+        args.initial_content ?? '',
+      );
+      return okResult(`Created derivative ${result.file}`, result);
+    } catch (err) {
+      return errResult(err instanceof Error ? err.message : String(err));
+    }
+  },
+);
+
+server.registerTool(
+  'app_delete_derivative',
+  {
+    title: 'App Delete Derivative',
+    description: 'Internal UI tool: move a 04-*.md derivative file to .trash.',
+    inputSchema: {
+      article_id: z.string(),
+      file: z.string(),
+    },
+    _meta: APP_ONLY_META,
+  },
+  async (args) => {
+    try {
+      const workspaceDir = requireWorkspaceDir(dataDir);
+      const detail = deleteDerivativeFile(workspaceDir, args.article_id, args.file);
+      return okResult(`Moved ${args.file} to .trash`, { detail });
+    } catch (err) {
+      return errResult(err instanceof Error ? err.message : String(err));
+    }
+  },
+);
+
+server.registerTool(
+  'app_upgrade_legacy_article',
+  {
+    title: 'App Upgrade Legacy Article',
+    description: 'Internal UI tool: upgrade a standalone .md file into a 4-stage article folder.',
+    inputSchema: {
+      article_id: z.string(),
+    },
+    _meta: APP_ONLY_META,
+  },
+  async (args) => {
+    try {
+      const workspaceDir = requireWorkspaceDir(dataDir);
+      const detail = upgradeLegacyArticle(workspaceDir, args.article_id);
+      return okResult(`Upgraded "${detail.article.title}" to ${detail.article.id}`, { detail });
+    } catch (err) {
+      return errResult(err instanceof Error ? err.message : String(err));
+    }
+  },
+);
+
+server.registerTool(
+  'app_delete_article',
+  {
+    title: 'App Delete Article',
+    description: 'Internal UI tool: move an article folder or legacy file into workspace .trash.',
+    inputSchema: {
+      article_id: z.string(),
+    },
+    _meta: APP_ONLY_META,
+  },
+  async (args) => {
+    try {
+      const workspaceDir = requireWorkspaceDir(dataDir);
+      deleteArticle(workspaceDir, args.article_id);
+      const overview = buildOverviewPayload(dataDir);
+      return okResult(`Moved ${args.article_id} to .trash`, { overview });
+    } catch (err) {
+      return errResult(err instanceof Error ? err.message : String(err));
+    }
+  },
+);
+
+server.registerTool(
+  'app_open_in_obsidian',
+  {
+    title: 'App Open in Obsidian',
+    description: 'Internal UI tool: open an article file or folder in Obsidian or Finder.',
+    inputSchema: {
+      path: z.string(),
+      reveal_in_finder: z.boolean().optional(),
+    },
+    _meta: APP_ONLY_META,
+  },
+  async (args) => {
+    try {
+      const workspaceDir = requireWorkspaceDir(dataDir);
+      const res = await openInObsidian(workspaceDir, args.path, Boolean(args.reveal_in_finder));
+      return okResult(`Opened ${res.targetPath}`, res);
+    } catch (err) {
+      return errResult(err instanceof Error ? err.message : String(err));
+    }
+  },
+);
+
+server.registerTool(
+  'app_run_ai_action',
+  {
+    title: 'App Run AI Action',
+    description: 'Internal UI tool: launch an Antigravity Agent conversation to review, polish, or generate derivatives.',
+    inputSchema: {
+      article_id: z.string(),
+      action: z.enum([
+        'review_and_polish',
+        'review_only',
+        'polish_light',
+        'custom_stage3',
+        'generate_derivative',
+      ]),
+      target_file: z.string().optional(),
+      source_stage: z.enum(['03-polished.md', '02-draft.md']).optional(),
+      instructions: z.string().optional(),
+      model: z.enum(['pro', 'flash', 'flash_lite']).optional(),
+    },
+    _meta: APP_ONLY_META,
+  },
+  async (args) => {
+    try {
+      const workspaceDir = requireWorkspaceDir(dataDir);
+      const config = loadConfig(dataDir);
+      const detail = getArticleDetail(workspaceDir, args.article_id);
+      const action = args.action as AiActionType;
+      const model = args.model ?? config.defaultModel;
+
+      let targetFile = args.target_file?.trim() || '03-polished.md';
+      let prompt = '';
+
+      if (action === 'generate_derivative') {
+        if (!/^04-[A-Za-z0-9._-]+\.md$/.test(targetFile)) {
+          targetFile = '04-en.md';
+        }
+        prompt = buildStage4Prompt(
+          detail,
+          targetFile,
+          args.source_stage ?? '03-polished.md',
+          args.instructions,
+        );
+      } else {
+        targetFile = action === 'review_only' ? '03-review.md' : '03-polished.md';
+        prompt = buildStage3Prompt(detail, action, args.instructions);
+      }
+
+      const lsEnv = readLsEnv(dataDir);
+      const convTitle =
+        action === 'generate_derivative'
+          ? `Article Studio: ${detail.article.title} -> ${targetFile}`
+          : `Article Studio: ${detail.article.title} (Stage 03)`;
+
+      const dispatch = await dispatchConversation(lsEnv, {
+        title: convTitle,
+        prompt,
+        model,
+        tags: [action],
+      });
+
+      let job: AiJobRecord | undefined;
+      if (dispatch.dispatched && dispatch.conversationId) {
+        const nowIso = new Date().toISOString();
+        job = {
+          conversationId: dispatch.conversationId,
+          articleId: detail.article.id,
+          action,
+          targetFile,
+          model,
+          status: 'running',
+          runState: dispatch.runState || 'RUN_STATE_RUNNING',
+          summary: dispatch.summary || '',
+          createdAt: nowIso,
+          updatedAt: nowIso,
+        };
+        upsertAiJob(dataDir, job);
+      }
+
+      return okResult(
+        dispatch.dispatched
+          ? `Dispatched AI task (${dispatch.conversationId})`
+          : `AI task prepared (fallback required: ${dispatch.fallbackReason || 'no LS env'})`,
+        { ...dispatch, job },
+      );
+    } catch (err) {
+      return errResult(err instanceof Error ? err.message : String(err));
+    }
+  },
+);
+
+server.registerTool(
+  'app_poll_ai_job',
+  {
+    title: 'App Poll AI Job',
+    description: 'Internal UI tool: poll an Antigravity Agent conversation run state.',
+    inputSchema: {
+      conversation_id: z.string(),
+    },
+    _meta: APP_ONLY_META,
+  },
+  async (args) => {
+    try {
+      const lsEnv = readLsEnv(dataDir);
+      const result = await pollConversation(lsEnv, args.conversation_id);
+      const existing = listJobs(dataDir).find(
+        (j) => j.conversationId === args.conversation_id,
+      );
+      if (existing) {
+        upsertAiJob(dataDir, {
+          ...existing,
+          status: result.error ? 'error' : result.done ? 'idle' : 'running',
+          runState: result.runState,
+          summary: result.summary || existing.summary,
+          updatedAt: result.updateTime || new Date().toISOString(),
+        });
+      }
+      return okResult(`Job ${args.conversation_id}: ${result.runState}`, { ...result });
+    } catch (err) {
+      return errResult(err instanceof Error ? err.message : String(err));
+    }
+  },
+);
+
+async function main(): Promise<void> {
+  const transport = new StdioServerTransport();
+  await server.connect(transport);
+}
+
+main().catch((err) => {
+  console.error('article-studio server fatal error:', err);
+  process.exit(1);
+});

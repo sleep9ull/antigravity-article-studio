@@ -1,0 +1,11 @@
+{
+  "article-studio-env": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "node ./dist/scripts/sync-ls-env.js",
+        "timeout": 5
+      }
+    ]
+  }
+}

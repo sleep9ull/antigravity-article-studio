@@ -1,0 +1,147 @@
+export type ArticleStatus = 'topic' | 'draft' | 'reviewing' | 'polished' | 'published';
+
+export type StageId = '01' | '02' | '03' | '04';
+
+export type AiModelAlias = 'pro' | 'flash' | 'flash_lite';
+
+export type AiActionType =
+  | 'review_and_polish'
+  | 'review_only'
+  | 'polish_light'
+  | 'custom_stage3'
+  | 'generate_derivative';
+
+export interface AiJobRecord {
+  conversationId: string;
+  articleId: string;
+  action: AiActionType;
+  targetFile: string;
+  model: string;
+  status: 'running' | 'idle' | 'error';
+  runState: string;
+  summary: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface StageProgress {
+  topic: boolean;
+  draft: boolean;
+  review: boolean;
+  polished: boolean;
+  derivativesCount: number;
+}
+
+export interface WordBreakdown {
+  topic: number;
+  draft: number;
+  review: number;
+  polished: number;
+  derivatives: number;
+  primary: number;
+  totalAllStages: number;
+}
+
+export interface ArticleSummary {
+  id: string;
+  folderName: string;
+  folderPath: string;
+  title: string;
+  status: ArticleStatus;
+  tags: string[];
+  angle: string;
+  audience: string;
+  summary: string;
+  createdAt: string;
+  updatedAt: string;
+  primaryWordCount: number;
+  totalWordCount: number;
+  readingMinutes: number;
+  wordCounts: WordBreakdown;
+  stages: StageProgress;
+  derivativeFiles: string[];
+  isLegacySingleFile: boolean;
+  legacyFilePath?: string;
+}
+
+export interface StageFilePayload {
+  file: string;
+  label: string;
+  path: string;
+  exists: boolean;
+  content: string;
+  wordCount: number;
+  readingMinutes: number;
+  updatedAt: string;
+}
+
+export interface ArticleDetail {
+  article: ArticleSummary;
+  files: StageFilePayload[];
+  activeAiJobs: AiJobRecord[];
+}
+
+export interface ObsidianVaultSubfolder {
+  name: string;
+  path: string;
+}
+
+export interface ObsidianVaultCandidate {
+  id: string;
+  name: string;
+  path: string;
+  open: boolean;
+  subfolders: ObsidianVaultSubfolder[];
+}
+
+export interface DailyActivity {
+  date: string;
+  articlesUpdated: number;
+  wordCount: number;
+}
+
+export interface OverviewStats {
+  totalArticles: number;
+  totalWords: number;
+  totalAllStageWords: number;
+  totalDerivatives: number;
+  wordsLast30Days: number;
+  articlesLast30Days: number;
+  totalReadingMinutes: number;
+  stageCounts: {
+    topic: number;
+    draft: number;
+    polished: number;
+    derivatives: number;
+    published: number;
+  };
+  activityByDate: DailyActivity[];
+}
+
+export interface StudioOverviewPayload {
+  workspaceDir: string;
+  workspaceExists: boolean;
+  defaultModel: AiModelAlias;
+  stats: OverviewStats;
+  articles: ArticleSummary[];
+  detectedVaults: ObsidianVaultCandidate[];
+  activeJobs: AiJobRecord[];
+  initialTarget?: {
+    articleId?: string;
+    stage?: StageId;
+    view?: 'overview' | 'workbench';
+  };
+}
+
+export interface ArticleMetadataPatch {
+  title?: string;
+  status?: ArticleStatus;
+  tags?: string[];
+  angle?: string;
+  audience?: string;
+  summary?: string;
+}
+
+export type OverviewStageFilter = 'all' | 'topic' | 'draft' | 'polished' | 'derivatives' | 'published';
+
+export type OverviewSortKey = 'updated' | 'created' | 'words' | 'title';

@@ -1,0 +1,24 @@
+{
+  "name": "antigravity-article-studio",
+  "version": "0.1.0",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "setup": "npm install && npm --prefix web install && npm run build",
+    "build:server": "tsc -p tsconfig.json",
+    "build:web": "npm --prefix web run build",
+    "build": "npm run build:server && npm run build:web",
+    "typecheck": "tsc -p tsconfig.json --noEmit && npm --prefix web exec tsc -- --noEmit",
+    "test": "npm run build:server && node --test dist/test/server.test.js",
+    "link:plugin": "mkdir -p ~/.gemini/config/plugins && rm -rf ~/.gemini/config/plugins/article-studio && ln -s \"$(pwd)\" ~/.gemini/config/plugins/article-studio"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.25.0",
+    "zod": "^4.2.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "typescript": "^5.8.0"
+  }
+}

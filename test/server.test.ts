@@ -1,0 +1,271 @@
+import assert from 'node:assert/strict';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { after, test } from 'node:test';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+import {
+  countWords,
+  parseFrontmatter,
+  serializeFrontmatter,
+  slugifyTitle,
+} from '../server/markdown.js';
+import {
+  assertInsideWorkspace,
+  buildOverviewStats,
+  createArticle,
+  createDerivativeFile,
+  deleteArticle,
+  deleteDerivativeFile,
+  getArticleDetail,
+  readStageFile,
+  saveStageFile,
+  scanWorkspace,
+  upgradeLegacyArticle,
+} from '../server/obsidian.js';
+
+const tempRoots: string[] = [];
+
+function makeTempDir(prefix: string): string {
+  const dir = mkdtempSync(join(tmpdir(), prefix));
+  tempRoots.push(dir);
+  return dir;
+}
+
+after(() => {
+  for (const dir of tempRoots) {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('markdown frontmatter parse/serialize preserves unknown keys and counts CJK + English words', () => {
+  const raw = `---
+title: "Test: 写作测试"
+status: draft
+tags: [AI, Obsidian]
+custom_obsidian_prop: keep-me
+---
+
+# 标题不算符号
+
+你好世界 hello world!
+这里有一段 [链接文本](https://example.com/very/long/url/should/not/count) 和 \`code\`。
+`;
+
+  const parsed = parseFrontmatter(raw);
+  assert.equal(parsed.hasFrontmatter, true);
+  assert.equal(parsed.data.title, 'Test: 写作测试');
+  assert.deepEqual(parsed.data.tags, ['AI', 'Obsidian']);
+  assert.equal(parsed.data.custom_obsidian_prop, 'keep-me');
+
+  const roundTripped = serializeFrontmatter(parsed.data, parsed.body);
+  const reparsed = parseFrontmatter(roundTripped);
+  assert.equal(reparsed.data.custom_obsidian_prop, 'keep-me');
+  assert.equal(reparsed.data.status, 'draft');
+
+  const wc = countWords(raw);
+  // CJK: 标题不算符号(6) + 你好世界(4) + 这里有一段(5) + 链接文本(4) + 和(1) = 20
+  // Latin: hello(1) + world(1) + code(1) = 3
+  assert.equal(wc.cjkChars, 20);
+  assert.equal(wc.latinWords, 3);
+  assert.equal(wc.total, 23);
+  assert.equal(wc.readingMinutes, 1);
+
+  assert.equal(slugifyTitle('为什么需要 Article Studio？'), '为什么需要-article-studio');
+});
+
+test('obsidian workspace CRUD, legacy upgrade, trash delete, and path traversal safety', () => {
+  const workspace = makeTempDir('as-ws-');
+
+  // Create article
+  const created = createArticle(workspace, {
+    title: '第一篇文章',
+    tags: ['写作', 'AI'],
+    angle: '结构优先于辞藻',
+    audience: '技术创作者',
+    topicNotes: '1. 背景\n2. 方法论',
+  });
+  assert.ok(created.article.id.endsWith('-第一篇文章'));
+  assert.equal(created.article.stages.topic, true);
+  assert.equal(created.article.stages.draft, false);
+
+  // Save draft, review, polished
+  saveStageFile(workspace, created.article.id, '02-draft.md', '这是人类写的完整初稿内容，包含核心思考。');
+  saveStageFile(workspace, created.article.id, '03-review.md', '## 审阅建议\n建议加强开头对比。');
+  const polishedDetail = saveStageFile(
+    workspace,
+    created.article.id,
+    '03-polished.md',
+    '## 重组后的开篇\n\n这是 AI 润色重组后的完整正文版本，保留了人类初稿的核心表达。',
+  );
+  assert.equal(polishedDetail.article.status, 'polished');
+  assert.equal(polishedDetail.article.stages.draft, true);
+  assert.equal(polishedDetail.article.stages.polished, true);
+
+  // Create and delete derivative
+  const { file: derivFile } = createDerivativeFile(
+    workspace,
+    created.article.id,
+    'en',
+    '# English Edition\n\nThis is the English adaptation.',
+  );
+  assert.equal(derivFile, '04-en.md');
+
+  let refreshed = getArticleDetail(workspace, created.article.id);
+  assert.deepEqual(refreshed.article.derivativeFiles, ['04-en.md']);
+
+  deleteDerivativeFile(workspace, created.article.id, '04-en.md');
+  refreshed = getArticleDetail(workspace, created.article.id);
+  assert.deepEqual(refreshed.article.derivativeFiles, []);
+
+  // Legacy single .md file detection & upgrade
+  const legacyPath = join(workspace, 'legacy-note.md');
+  writeFileSync(
+    legacyPath,
+    '---\ntitle: 旧版随笔\ntags: [随笔]\n---\n\n这是以前直接放在根目录的 Markdown 文章。',
+    'utf8',
+  );
+  const scan1 = scanWorkspace(workspace);
+  assert.equal(scan1.articles.length, 2);
+  const legacyItem = scan1.articles.find((a) => a.isLegacySingleFile);
+  assert.ok(legacyItem);
+  assert.equal(legacyItem.title, '旧版随笔');
+
+  const upgraded = upgradeLegacyArticle(workspace, legacyItem.id);
+  assert.equal(upgraded.article.isLegacySingleFile, false);
+  assert.equal(existsSync(legacyPath), false);
+  const draftRead = readStageFile(workspace, upgraded.article.id, '02-draft.md');
+  assert.ok(draftRead.content.includes('以前直接放在根目录'));
+
+  // Overview stats
+  const scan2 = scanWorkspace(workspace);
+  const stats = buildOverviewStats(scan2.articles, scan2.activityMap);
+  assert.equal(stats.totalArticles, 2);
+  assert.ok(stats.totalWords > 20);
+  assert.equal(stats.activityByDate.length, 84);
+
+  // Delete article moves to .trash
+  deleteArticle(workspace, upgraded.article.id);
+  const scan3 = scanWorkspace(workspace);
+  assert.equal(scan3.articles.length, 1);
+  assert.equal(existsSync(join(workspace, '.trash')), true);
+
+  // Path traversal guard
+  assert.throws(() => assertInsideWorkspace(workspace, resolve(workspace, '..', 'etc', 'passwd')));
+  assert.throws(() => readStageFile(workspace, '../escape', '02-draft.md'));
+  assert.throws(() => readStageFile(workspace, created.article.id, '../secret.md'));
+});
+
+test('MCP stdio E2E: resource, entrypoints, tool calls, and 02-draft protection', async () => {
+  const dataDir = makeTempDir('as-data-');
+  const workspace = makeTempDir('as-mcp-ws-');
+  mkdirSync(workspace, { recursive: true });
+
+  const repoRoot = resolve(import.meta.dirname, '..', '..');
+  const serverEntry = join(repoRoot, 'dist', 'server', 'index.js');
+  const htmlEntry = join(repoRoot, 'web', 'dist', 'app.html');
+  assert.equal(existsSync(serverEntry), true, 'dist/server/index.js must be built');
+  assert.equal(existsSync(htmlEntry), true, 'web/dist/app.html must be built');
+
+  const transport = new StdioClientTransport({
+    command: process.execPath,
+    args: [serverEntry, `--data-dir=${dataDir}`, `--html=${htmlEntry}`],
+  });
+
+  const client = new Client({ name: 'article-studio-test', version: '0.1.0' });
+  await client.connect(transport);
+
+  try {
+    // 1. Check UI resource
+    const resourcesRes = await client.listResources();
+    const uiRes = resourcesRes.resources.find((r) => r.uri === 'ui://article-studio/app.html');
+    assert.ok(uiRes, 'UI resource ui://article-studio/app.html should be registered');
+    assert.equal(uiRes.mimeType, 'text/html;profile=mcp-app');
+
+    const readRes = await client.readResource({ uri: 'ui://article-studio/app.html' });
+    const htmlContent = readRes.contents[0];
+    assert.ok('text' in htmlContent && htmlContent.text.includes('Article Studio'));
+
+    // 2. Check open_article_studio tool metadata and empty-arg launch
+    const toolsRes = await client.listTools();
+    const openTool = toolsRes.tools.find((t) => t.name === 'open_article_studio');
+    assert.ok(openTool, 'open_article_studio tool should exist');
+    const agUi = (openTool._meta as Record<string, unknown> | undefined)?.[
+      'com.google.antigravity/ui'
+    ] as { entrypoints?: Array<{ type: string; title: string }> } | undefined;
+    assert.ok(agUi?.entrypoints?.some((e) => e.type === 'global' && e.title === 'Article Studio'));
+    assert.ok(agUi?.entrypoints?.some((e) => e.type === 'aux_pane' && e.title === 'Article Studio'));
+
+    const emptyOpen = await client.callTool({ name: 'open_article_studio', arguments: {} });
+    assert.notEqual(emptyOpen.isError, true);
+
+    // 3. Configure workspace & create article
+    const setWsRes = await client.callTool({
+      name: 'app_set_workspace',
+      arguments: { workspace_dir: workspace },
+    });
+    assert.notEqual(setWsRes.isError, true);
+
+    const createRes = await client.callTool({
+      name: 'app_create_article',
+      arguments: { title: 'MCP E2E Article', tags: ['test'] },
+    });
+    assert.notEqual(createRes.isError, true);
+    const createdDetail = (createRes.structuredContent as { detail: { article: { id: string } } })
+      .detail;
+    const articleId = createdDetail.article.id;
+
+    // 4. Write 02-draft.md when empty -> succeeds; overwrite without flag -> fails
+    const writeDraft1 = await client.callTool({
+      name: 'write_article_stage',
+      arguments: {
+        article_id: articleId,
+        file: '02-draft.md',
+        content: 'Human written draft words.',
+      },
+    });
+    assert.notEqual(writeDraft1.isError, true);
+
+    const overwriteBlocked = await client.callTool({
+      name: 'write_article_stage',
+      arguments: {
+        article_id: articleId,
+        file: '02-draft.md',
+        content: 'Attempted AI overwrite',
+      },
+    });
+    assert.equal(overwriteBlocked.isError, true);
+
+    // 5. Write 03-polished.md and 04-en.md, verify overview
+    const writePolished = await client.callTool({
+      name: 'write_article_stage',
+      arguments: {
+        article_id: articleId,
+        file: '03-polished.md',
+        content: 'Polished version with richer structure and clarity.',
+      },
+    });
+    assert.notEqual(writePolished.isError, true);
+
+    const writeDeriv = await client.callTool({
+      name: 'write_article_stage',
+      arguments: {
+        article_id: articleId,
+        file: '04-en.md',
+        content: 'English derivative edition.',
+      },
+    });
+    assert.notEqual(writeDeriv.isError, true);
+
+    const finalOverview = await client.callTool({ name: 'open_article_studio', arguments: {} });
+    const sc = finalOverview.structuredContent as {
+      stats: { totalArticles: number; totalDerivatives: number; totalWords: number };
+    };
+    assert.equal(sc.stats.totalArticles, 1);
+    assert.equal(sc.stats.totalDerivatives, 1);
+    assert.equal(sc.stats.totalWords, 7);
+  } finally {
+    await client.close();
+  }
+});
