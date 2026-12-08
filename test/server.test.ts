@@ -19,7 +19,9 @@ import {
   deleteArticle,
   deleteDerivativeFile,
   getArticleDetail,
+  prepareStage3Revision,
   readStageFile,
+  saveStage3Feedback,
   saveStageFile,
   scanWorkspace,
   upgradeLegacyArticle,
@@ -265,7 +267,184 @@ test('MCP stdio E2E: resource, entrypoints, tool calls, and 02-draft protection'
     assert.equal(sc.stats.totalArticles, 1);
     assert.equal(sc.stats.totalDerivatives, 1);
     assert.equal(sc.stats.totalWords, 7);
+
+    // 6. Stage 03 feedback + branching revision via MCP tools
+    const saveFbRes = await client.callTool({
+      name: 'app_save_stage3_state',
+      arguments: {
+        article_id: articleId,
+        active_version: 1,
+        version: 1,
+        general_feedback: 'Tighten the intro.',
+        annotations: [
+          {
+            id: 'a1',
+            version: 1,
+            quote: 'richer structure',
+            prefix: 'with ',
+            suffix: ' and clarity.',
+            blockIndex: 0,
+            comment: 'Use a sharper phrase here.',
+            createdAt: '2026-12-08T00:00:00.000Z',
+            updatedAt: '2026-12-08T00:00:00.000Z',
+          },
+        ],
+      },
+    });
+    assert.notEqual(saveFbRes.isError, true);
+
+    const revRes = await client.callTool({
+      name: 'app_run_stage3_revision',
+      arguments: {
+        article_id: articleId,
+        source_version: 1,
+        general_feedback: 'Tighten the intro.',
+        annotations: [
+          {
+            id: 'a1',
+            version: 1,
+            quote: 'richer structure',
+            prefix: 'with ',
+            suffix: ' and clarity.',
+            blockIndex: 0,
+            comment: 'Use a sharper phrase here.',
+            createdAt: '2026-12-08T00:00:00.000Z',
+            updatedAt: '2026-12-08T00:00:00.000Z',
+          },
+        ],
+      },
+    });
+    assert.notEqual(revRes.isError, true);
+    const revSc = revRes.structuredContent as {
+      targetVersion: number;
+      targetFile: string;
+      prompt: string;
+    };
+    assert.equal(revSc.targetVersion, 2);
+    assert.equal(revSc.targetFile, '03-polished-v2.md');
+    assert.ok(revSc.prompt.includes('Tighten the intro.'));
+    assert.ok(revSc.prompt.includes('Use a sharper phrase here.'));
+
+    const writeV2Res = await client.callTool({
+      name: 'write_article_stage',
+      arguments: {
+        article_id: articleId,
+        file: '03-polished-v2.md',
+        content: 'Polished v2 with sharper framing and clarity.',
+      },
+    });
+    assert.notEqual(writeV2Res.isError, true);
+
+    const getRes = await client.callTool({
+      name: 'app_get_article',
+      arguments: { article_id: articleId },
+    });
+    const detailSc = (
+      getRes.structuredContent as {
+        detail: {
+          stage3?: {
+            activeVersion: number;
+            versions: Array<{ version: number; parentVersion: number | null }>;
+          };
+        };
+      }
+    ).detail;
+    assert.equal(detailSc.stage3?.activeVersion, 2);
+    assert.equal(detailSc.stage3?.versions.length, 2);
+    assert.equal(detailSc.stage3?.versions[1].parentVersion, 1);
   } finally {
     await client.close();
   }
+});
+
+test('Stage 03 versioning: v1 bootstrap, annotations persistence, and branching v2/v3 from v1', () => {
+  const workspace = makeTempDir('as-stage3-');
+  const created = createArticle(workspace, { title: '版本分支测试' });
+  const id = created.article.id;
+
+  saveStageFile(workspace, id, '02-draft.md', '这是原始人类初稿。');
+  const v1Text = '# 第一版\n\n第一段内容比较冗长，第二段需要保留。';
+  const afterV1 = saveStageFile(workspace, id, '03-polished.md', v1Text);
+
+  assert.equal(afterV1.stage3?.activeVersion, 1);
+  assert.equal(afterV1.stage3?.versions.length, 1);
+  assert.equal(afterV1.stage3?.versions[0].parentVersion, null);
+  assert.equal(afterV1.stage3?.versions[0].file, '03-polished.md');
+
+  const anno1 = {
+    id: 'anno-1',
+    version: 1,
+    quote: '第一段内容比较冗长',
+    prefix: '',
+    suffix: '，第二段需要保留。',
+    blockIndex: 1,
+    comment: '这里精简成一句话。',
+    createdAt: '2026-12-08T10:00:00.000Z',
+    updatedAt: '2026-12-08T10:00:00.000Z',
+  };
+
+  const withFb = saveStage3Feedback(workspace, id, {
+    activeVersion: 1,
+    version: 1,
+    annotations: [anno1],
+    generalFeedback: '整体语气再克制一些',
+  });
+  assert.equal(withFb.stage3?.annotationsByVersion['1']?.length, 1);
+  assert.equal(withFb.stage3?.generalFeedbackByVersion['1'], '整体语气再克制一些');
+
+  // Generate v2 from v1
+  const prepV2 = prepareStage3Revision(workspace, id, {
+    sourceVersion: 1,
+    generalFeedback: '整体语气再克制一些',
+    annotations: [anno1],
+  });
+  assert.equal(prepV2.sourceFile, '03-polished-v1.md');
+  assert.equal(prepV2.targetVersion, 2);
+  assert.equal(prepV2.targetFile, '03-polished-v2.md');
+  assert.equal(readStageFile(workspace, id, '03-polished-v1.md').content, v1Text);
+
+  const afterV2 = saveStageFile(
+    workspace,
+    id,
+    '03-polished-v2.md',
+    '# 第二版\n\n精简后的一句话，第二段保留。',
+  );
+  assert.equal(afterV2.stage3?.activeVersion, 2);
+  assert.equal(afterV2.stage3?.versions.length, 2);
+  assert.equal(afterV2.stage3?.versions[1].parentVersion, 1);
+  // 03-polished.md mirrors latest revision
+  assert.ok(readStageFile(workspace, id, '03-polished.md').content.includes('# 第二版'));
+
+  // Branch v3 from v1 again (not from v2)
+  const prepV3 = prepareStage3Revision(workspace, id, {
+    sourceVersion: 1,
+    generalFeedback: '保留原结构，仅改标题和结尾',
+    annotations: [anno1],
+  });
+  assert.equal(prepV3.sourceFile, '03-polished-v1.md');
+  assert.equal(prepV3.targetVersion, 3);
+  assert.equal(prepV3.targetFile, '03-polished-v3.md');
+
+  const afterV3 = saveStageFile(
+    workspace,
+    id,
+    '03-polished-v3.md',
+    '# 第三版（源自第一版）\n\n第一段内容保留，优化结尾。',
+  );
+  assert.equal(afterV3.stage3?.activeVersion, 3);
+  assert.equal(afterV3.stage3?.versions.length, 3);
+  assert.deepEqual(
+    afterV3.stage3?.versions.map((v) => ({
+      version: v.version,
+      parentVersion: v.parentVersion,
+    })),
+    [
+      { version: 1, parentVersion: null },
+      { version: 2, parentVersion: 1 },
+      { version: 3, parentVersion: 1 },
+    ],
+  );
+  // v1 annotations and v2 file remain completely intact
+  assert.equal(afterV3.stage3?.annotationsByVersion['1']?.length, 1);
+  assert.ok(readStageFile(workspace, id, '03-polished-v2.md').content.includes('# 第二版'));
 });

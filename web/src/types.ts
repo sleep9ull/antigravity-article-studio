@@ -9,6 +9,7 @@ export type AiActionType =
   | 'review_only'
   | 'polish_light'
   | 'custom_stage3'
+  | 'stage3_revise'
   | 'generate_derivative';
 
 export interface AiJobRecord {
@@ -75,10 +76,40 @@ export interface StageFilePayload {
   updatedAt: string;
 }
 
+export interface Stage3Annotation {
+  id: string;
+  version: number;
+  quote: string;
+  prefix: string;
+  suffix: string;
+  blockIndex: number;
+  comment: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface Stage3VersionMeta {
+  version: number;
+  file: string;
+  parentVersion: number | null;
+  generalFeedback: string;
+  annotationsUsedCount: number;
+  createdAt: string;
+  wordCount: number;
+}
+
+export interface Stage3State {
+  activeVersion: number;
+  versions: Stage3VersionMeta[];
+  annotationsByVersion: Record<string, Stage3Annotation[]>;
+  generalFeedbackByVersion: Record<string, string>;
+}
+
 export interface ArticleDetail {
   article: ArticleSummary;
   files: StageFilePayload[];
   activeAiJobs: AiJobRecord[];
+  stage3?: Stage3State;
 }
 
 export interface ObsidianVaultSubfolder {

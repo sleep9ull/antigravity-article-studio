@@ -17,6 +17,7 @@ import type {
   AiModelAlias,
   ArticleDetail,
   ArticleMetadataPatch,
+  Stage3Annotation,
   StageId,
   StudioOverviewPayload,
 } from './types';
@@ -339,6 +340,76 @@ export const App: React.FC = () => {
     }
   };
 
+  const handleSaveStage3State = async (
+    articleId: string,
+    patch: {
+      activeVersion?: number;
+      version?: number;
+      annotations?: Stage3Annotation[];
+      generalFeedback?: string;
+    },
+  ) => {
+    const res = await callTool<{ detail?: ArticleDetail }>('app_save_stage3_state', {
+      article_id: articleId,
+      ...(patch.activeVersion !== undefined ? { active_version: patch.activeVersion } : {}),
+      ...(patch.version !== undefined ? { version: patch.version } : {}),
+      ...(patch.annotations !== undefined ? { annotations: patch.annotations } : {}),
+      ...(patch.generalFeedback !== undefined ? { general_feedback: patch.generalFeedback } : {}),
+    });
+    if (res?.detail) {
+      setActiveArticle(res.detail);
+    }
+  };
+
+  const handleRunStage3Revision = async (params: {
+    articleId: string;
+    sourceVersion: number;
+    generalFeedback: string;
+    annotations: Stage3Annotation[];
+    model: AiModelAlias;
+  }) => {
+    setBusy(true);
+    setLastFallbackPrompt(null);
+    try {
+      const res = await callTool<{
+        dispatched?: boolean;
+        conversationId?: string;
+        prompt?: string;
+        fallbackReason?: string;
+        job?: AiJobRecord;
+        targetVersion?: number;
+        targetFile?: string;
+        detail?: ArticleDetail;
+      }>('app_run_stage3_revision', {
+        article_id: params.articleId,
+        source_version: params.sourceVersion,
+        general_feedback: params.generalFeedback,
+        annotations: params.annotations,
+        model: params.model,
+      });
+
+      if (!res) return;
+      if (res.detail) {
+        setActiveArticle(res.detail);
+      }
+      if (res.dispatched && res.job) {
+        setRunningJobs((prev) => [res.job!, ...prev]);
+        showBanner(
+          'info',
+          `已启动第 ${res.targetVersion ?? ''} 版 AI 修订，完成后将自动切换展示。`,
+        );
+      } else if (res.prompt) {
+        setLastFallbackPrompt(res.prompt);
+        showBanner(
+          'warning',
+          res.fallbackReason || '无法直接启动后台会话，请发送至对话或复制 Prompt。',
+        );
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const handleRunAi = async (params: {
     articleId: string;
     action: AiActionType;
@@ -555,6 +626,8 @@ export const App: React.FC = () => {
             await refreshOverview();
           }}
           onSaveStage={handleSaveStage}
+          onSaveStage3State={handleSaveStage3State}
+          onRunStage3Revision={handleRunStage3Revision}
           onCreateDerivative={handleCreateDerivative}
           onDeleteDerivative={handleDeleteDerivative}
           onUpgradeLegacy={handleUpgradeLegacy}

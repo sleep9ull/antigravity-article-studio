@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 import {
   buildStage3Prompt,
+  buildStage3RevisionPrompt,
   buildStage4Prompt,
   dispatchConversation,
   pollConversation,
@@ -24,7 +25,9 @@ import {
   matchesStageFilter,
   openInObsidian,
   pickWorkspaceDirMac,
+  prepareStage3Revision,
   readStageFile,
+  saveStage3Feedback,
   saveStageFile,
   scanWorkspace,
   upgradeLegacyArticle,
@@ -787,6 +790,131 @@ server.registerTool(
           ? `Dispatched AI task (${dispatch.conversationId})`
           : `AI task prepared (fallback required: ${dispatch.fallbackReason || 'no LS env'})`,
         { ...dispatch, job },
+      );
+    } catch (err) {
+      return errResult(err instanceof Error ? err.message : String(err));
+    }
+  },
+);
+
+const Stage3AnnotationSchema = z.object({
+  id: z.string(),
+  version: z.number(),
+  quote: z.string(),
+  prefix: z.string(),
+  suffix: z.string(),
+  blockIndex: z.number(),
+  comment: z.string(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
+
+server.registerTool(
+  'app_save_stage3_state',
+  {
+    title: 'App Save Stage 3 State',
+    description: 'Internal UI tool: persist Stage 03 active version, annotations, and general feedback.',
+    inputSchema: {
+      article_id: z.string(),
+      active_version: z.number().optional(),
+      version: z.number().optional(),
+      annotations: z.array(Stage3AnnotationSchema).optional(),
+      general_feedback: z.string().optional(),
+    },
+    _meta: APP_ONLY_META,
+  },
+  async (args) => {
+    try {
+      const workspaceDir = requireWorkspaceDir(dataDir);
+      const detail = saveStage3Feedback(workspaceDir, args.article_id, {
+        activeVersion: args.active_version,
+        version: args.version,
+        annotations: args.annotations,
+        generalFeedback: args.general_feedback,
+      });
+      return okResult('Saved Stage 03 feedback.', { detail });
+    } catch (err) {
+      return errResult(err instanceof Error ? err.message : String(err));
+    }
+  },
+);
+
+server.registerTool(
+  'app_run_stage3_revision',
+  {
+    title: 'App Run Stage 3 Revision',
+    description:
+      'Internal UI tool: branch a new Stage 03 version from source_version using general feedback and inline annotations.',
+    inputSchema: {
+      article_id: z.string(),
+      source_version: z.number(),
+      general_feedback: z.string().optional(),
+      annotations: z.array(Stage3AnnotationSchema).optional(),
+      model: z.enum(['pro', 'flash', 'flash_lite']).optional(),
+    },
+    _meta: APP_ONLY_META,
+  },
+  async (args) => {
+    try {
+      const workspaceDir = requireWorkspaceDir(dataDir);
+      const config = loadConfig(dataDir);
+      const model = args.model ?? config.defaultModel;
+      const generalFeedback = args.general_feedback ?? '';
+      const annotations = args.annotations ?? [];
+
+      const prep = prepareStage3Revision(workspaceDir, args.article_id, {
+        sourceVersion: args.source_version,
+        generalFeedback,
+        annotations,
+      });
+
+      const prompt = buildStage3RevisionPrompt(prep.detail, {
+        sourceVersion: args.source_version,
+        sourceFile: prep.sourceFile,
+        targetVersion: prep.targetVersion,
+        targetFile: prep.targetFile,
+        generalFeedback,
+        annotations,
+      });
+
+      const lsEnv = readLsEnv(dataDir);
+      const convTitle = `Article Studio: ${prep.detail.article.title} (v${prep.targetVersion})`;
+      const dispatch = await dispatchConversation(lsEnv, {
+        title: convTitle,
+        prompt,
+        model,
+        tags: ['stage3_revise', `v${prep.targetVersion}`],
+      });
+
+      let job: AiJobRecord | undefined;
+      if (dispatch.dispatched && dispatch.conversationId) {
+        const nowIso = new Date().toISOString();
+        job = {
+          conversationId: dispatch.conversationId,
+          articleId: prep.detail.article.id,
+          action: 'stage3_revise',
+          targetFile: prep.targetFile,
+          model,
+          status: 'running',
+          runState: dispatch.runState || 'RUN_STATE_RUNNING',
+          summary: dispatch.summary || '',
+          createdAt: nowIso,
+          updatedAt: nowIso,
+        };
+        upsertAiJob(dataDir, job);
+      }
+
+      return okResult(
+        dispatch.dispatched
+          ? `Dispatched Stage 03 v${prep.targetVersion} revision (${dispatch.conversationId})`
+          : `Prepared Stage 03 v${prep.targetVersion} prompt`,
+        {
+          ...dispatch,
+          job,
+          targetVersion: prep.targetVersion,
+          targetFile: prep.targetFile,
+          detail: prep.detail,
+        },
       );
     } catch (err) {
       return errResult(err instanceof Error ? err.message : String(err));

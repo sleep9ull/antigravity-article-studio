@@ -1,5 +1,5 @@
 import { isRecord } from './storage.js';
-import type { AiActionType, ArticleDetail, LsEnv } from './types.js';
+import type { AiActionType, ArticleDetail, LsEnv, Stage3Annotation } from './types.js';
 
 export interface DispatchResult {
   dispatched: boolean;
@@ -80,6 +80,63 @@ ${extra}
 1. 请先使用 \`article-studio\` MCP 工具 \`read_article_stage\`（或直接读取上述路径）读取 \`01-topic.md\` 和 \`02-draft.md\`（若已有 \`03-polished.md\` 也请参考）。
 2. **绝对不要修改或覆盖 \`02-draft.md\`**（人类初稿必须保持原样）。
 3. 完成后请使用 \`write_article_stage\`（或直接写入上述文件）保存结果到对应的 \`03-review.md\` / \`03-polished.md\`，并在回复中简要总结修改要点。`;
+}
+
+export function buildStage3RevisionPrompt(
+  detail: ArticleDetail,
+  params: {
+    sourceVersion: number;
+    sourceFile: string;
+    targetVersion: number;
+    targetFile: string;
+    generalFeedback: string;
+    annotations: Stage3Annotation[];
+  },
+): string {
+  const { article } = detail;
+  const topicPath = getFilePath(detail, '01-topic.md');
+  const sourcePath = getFilePath(detail, params.sourceFile);
+  const targetPath = `${article.folderPath}/${params.targetFile}`;
+  const sourceLabel =
+    params.sourceVersion === 0 ? '02 人类初稿' : `第 ${params.sourceVersion} 版 (${params.sourceFile})`;
+
+  const feedbackBlock = params.generalFeedback.trim()
+    ? `### 通用修改意见\n${params.generalFeedback.trim()}\n\n`
+    : '';
+
+  const annotationsBlock =
+    params.annotations.length > 0
+      ? `### 局部批注（共 ${params.annotations.length} 条）\n${params.annotations
+          .map((a, idx) => {
+            const ctxParts = [
+              a.prefix ? `前文「…${a.prefix.slice(-24)}」` : '',
+              `引用原文：「${a.quote}」`,
+              a.suffix ? `后文「${a.suffix.slice(0, 24)}…」` : '',
+            ]
+              .filter(Boolean)
+              .join(' | ');
+            return `${idx + 1}. ${ctxParts}\n   - 修改批注：${a.comment}`;
+          })
+          .join('\n')}\n\n`
+      : '';
+
+  const fallbackTask =
+    !feedbackBlock && !annotationsBlock
+      ? `### 修改要求\n当前未指定额外批注，请结合 \`01-topic.md\` 对 ${sourceLabel} 做一次结构优化与文字润色，生成更加凝练流畅的新版本。\n\n`
+      : '';
+
+  return `你正在协助用户在 Article Studio 中基于 **${sourceLabel}** 修订文章《${article.title}》（article_id: \`${article.id}\`），生成 **第 ${params.targetVersion} 版**（\`${params.targetFile}\`）。
+
+### 文件路径
+- 01 选题背景：\`${topicPath}\`
+- 修改基准源稿（${sourceLabel}）：\`${sourcePath}\`
+- 目标新版本（输出）：\`${targetPath}\`
+
+${feedbackBlock}${annotationsBlock}${fallbackTask}### 执行约束（务必遵守）
+1. 请务必以 **\`${params.sourceFile}\`** 为直接基准进行修改（即使目录中存在其它较新的平行版本，也请严格以 ${sourceLabel} 为底稿），先通过 \`read_article_stage\` 读取 \`01-topic.md\` 和 \`${params.sourceFile}\`。
+2. 逐条准确落实上述【通用修改意见】与每条【局部批注】；未被批注的段落尽量保留作者原有逻辑、案例与表达质感。
+3. **严禁修改 \`02-draft.md\` 或任何已有的历史版本文件（如 \`03-polished-v*.md\`）**。
+4. 完成后调用 \`write_article_stage\`（参数 \`article_id: "${article.id}"\`, \`file: "${params.targetFile}"\`）保存完整的第 ${params.targetVersion} 版 Markdown 正文。`;
 }
 
 export function buildStage4Prompt(

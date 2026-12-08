@@ -1,128 +1,165 @@
-import React, { useMemo, useState } from 'react';
-import type { AiActionType, AiJobRecord, AiModelAlias } from '../types';
-import { computeLineDiff, type DiffSummary } from '../utils/diff';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import type {
+  AiJobRecord,
+  AiModelAlias,
+  Stage3Annotation,
+  Stage3State,
+  Stage3VersionMeta,
+} from '../types';
+import { type PendingHighlight, renderAnnotatedMarkdownHtml } from '../utils/markdown';
 
-export type Stage3Tab = 'polished' | 'review' | 'diff';
+export interface DraftSelectionAnchor {
+  quote: string;
+  prefix: string;
+  suffix: string;
+  blockIndex: number;
+  topOffset: number;
+}
 
 interface StageReviewSidebarControlsProps {
-  subTab: Stage3Tab;
+  stage3: Stage3State;
   hasDraft: boolean;
-  hasPolished: boolean;
   defaultModel: AiModelAlias;
   runningJob: AiJobRecord | null;
   canSendMessage: boolean;
   lastFallbackPrompt: string | null;
-  diffChangesOnly: boolean;
-  diffSummary: DiffSummary | null;
-  onChangeSubTab: (tab: Stage3Tab) => void;
-  onChangeDiffChangesOnly: (val: boolean) => void;
-  onCopyDraftToPolished: () => void;
-  onRunAi: (params: {
-    action: Exclude<AiActionType, 'generate_derivative'>;
-    model: AiModelAlias;
-    instructions?: string;
-  }) => Promise<void>;
+  activeAnnotationId: string | null;
+  onSelectVersion: (version: number) => void;
+  onJumpToAnnotation: (id: string) => void;
+  onDeleteAnnotation: (id: string) => void;
+  onStartRevision: (model: AiModelAlias) => Promise<void>;
   onSendChatPrompt: (prompt: string) => Promise<void>;
   onCopyText: (text: string, label: string) => Promise<void>;
   onClearFallbackPrompt: () => void;
 }
 
+function formatLineageLabel(v: Stage3VersionMeta): string {
+  if (v.parentVersion === null) return '来自 02 初稿';
+  return `来自 第 ${v.parentVersion} 版`;
+}
+
 export const StageReviewSidebarControls: React.FC<StageReviewSidebarControlsProps> = ({
-  subTab,
+  stage3,
   hasDraft,
-  hasPolished,
   defaultModel,
   runningJob,
   canSendMessage,
   lastFallbackPrompt,
-  diffChangesOnly,
-  diffSummary,
-  onChangeSubTab,
-  onChangeDiffChangesOnly,
-  onCopyDraftToPolished,
-  onRunAi,
+  activeAnnotationId,
+  onSelectVersion,
+  onJumpToAnnotation,
+  onDeleteAnnotation,
+  onStartRevision,
   onSendChatPrompt,
   onCopyText,
   onClearFallbackPrompt,
 }) => {
-  const [action, setAction] = useState<Exclude<AiActionType, 'generate_derivative'>>('review_and_polish');
   const [model, setModel] = useState<AiModelAlias>(defaultModel);
-  const [instructions, setInstructions] = useState('');
+
+  const activeAnnotations = useMemo(
+    () => stage3.annotationsByVersion[String(stage3.activeVersion)] ?? [],
+    [stage3.annotationsByVersion, stage3.activeVersion],
+  );
+
+  const nextVersionNumber = useMemo(() => {
+    const maxVer = stage3.versions.reduce((max, v) => Math.max(max, v.version), 0);
+    return maxVer + 1;
+  }, [stage3.versions]);
+
+  const sourceLabel =
+    stage3.activeVersion === 0 ? '02 初稿' : `第 ${stage3.activeVersion} 版`;
 
   return (
     <div className="sidebar-panel-stack">
+      {/* Version History */}
       <div className="field-group">
-        <div className="sidebar-section-title">03 文档切换</div>
-        <div className="sidebar-pill-stack">
-          <button
-            type="button"
-            className={`sidebar-pill-btn ${subTab === 'polished' ? 'active' : ''}`}
-            onClick={() => onChangeSubTab('polished')}
-          >
-            润色稿 (03-polished.md)
-          </button>
-          <button
-            type="button"
-            className={`sidebar-pill-btn ${subTab === 'review' ? 'active' : ''}`}
-            onClick={() => onChangeSubTab('review')}
-          >
-            审阅意见 (03-review.md)
-          </button>
-          <button
-            type="button"
-            className={`sidebar-pill-btn ${subTab === 'diff' ? 'active' : ''}`}
-            onClick={() => onChangeSubTab('diff')}
-          >
-            Diff 对比（初稿 vs 润色）
-          </button>
-        </div>
+        <div className="sidebar-section-title">版本历史</div>
+        {stage3.versions.length === 0 ? (
+          <div className="stage3-version-list">
+            <button
+              type="button"
+              className="stage3-version-item active"
+              onClick={() => onSelectVersion(0)}
+            >
+              <div className="stage3-version-top">
+                <strong>02 初稿基线</strong>
+                <span style={{ fontSize: 11, color: 'var(--text-tertiary)' }}>基准</span>
+              </div>
+              <div className="stage3-version-lineage">尚未生成第 1 版润色稿</div>
+            </button>
+          </div>
+        ) : (
+          <div className="stage3-version-list">
+            {stage3.versions.map((v) => {
+              const isActive = stage3.activeVersion === v.version;
+              const annoCount = (stage3.annotationsByVersion[String(v.version)] ?? []).length;
+              return (
+                <button
+                  key={v.version}
+                  type="button"
+                  className={`stage3-version-item ${isActive ? 'active' : ''}`}
+                  onClick={() => onSelectVersion(v.version)}
+                >
+                  <div className="stage3-version-top">
+                    <strong>第 {v.version} 版</strong>
+                    <span style={{ fontSize: 11, color: 'var(--text-tertiary)' }}>
+                      {v.wordCount.toLocaleString()} 字
+                    </span>
+                  </div>
+                  <div className="stage3-version-lineage">
+                    <span>{formatLineageLabel(v)}</span>
+                    {annoCount > 0 && <span>· {annoCount} 条批注</span>}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        )}
       </div>
 
-      {subTab === 'polished' && !hasPolished && hasDraft && (
-        <button
-          type="button"
-          className="btn btn-sm"
-          style={{ width: '100%' }}
-          onClick={onCopyDraftToPolished}
-        >
-          从 02 初稿复制起点
-        </button>
-      )}
-
-      {subTab === 'diff' && diffSummary && (
-        <div className="sidebar-diff-box">
-          <div style={{ display: 'flex', gap: 8, fontSize: 11.5, flexWrap: 'wrap' }}>
-            <span style={{ color: 'var(--text-success)' }}>+{diffSummary.added} 行</span>
-            <span style={{ color: 'var(--text-danger)' }}>-{diffSummary.removed} 行</span>
-            <span style={{ color: 'var(--text-tertiary)' }}>{diffSummary.unchanged} 未变</span>
-          </div>
-          <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12 }}>
-            <input
-              type="checkbox"
-              checked={diffChangesOnly}
-              onChange={(e) => onChangeDiffChangesOnly(e.target.checked)}
-            />
-            仅显示变更行
-          </label>
-        </div>
-      )}
-
+      {/* Annotations list for current version */}
       <div className="field-group">
-        <div className="sidebar-section-title">AI 审阅与润色</div>
-        <select
-          className="select"
-          value={action}
-          onChange={(e) =>
-            setAction(e.target.value as Exclude<AiActionType, 'generate_derivative'>)
-          }
-          aria-label="AI 审阅润色模式"
-        >
-          <option value="review_and_polish">审阅 + 重组 + 润色</option>
-          <option value="review_only">仅深度审阅诊断</option>
-          <option value="polish_light">轻度文字润色</option>
-          <option value="custom_stage3">自定义处理指令</option>
-        </select>
+        <div className="sidebar-section-title">
+          当前版本批注 {activeAnnotations.length > 0 ? `(${activeAnnotations.length})` : ''}
+        </div>
+        {activeAnnotations.length === 0 ? (
+          <div style={{ fontSize: 11.5, color: 'var(--text-tertiary)', lineHeight: 1.55 }}>
+            在右侧预览区划选任意文字即可添加批注。
+          </div>
+        ) : (
+          <div className="stage3-sidebar-anno-list">
+            {activeAnnotations.map((anno, idx) => (
+              <div
+                key={anno.id}
+                className={`stage3-sidebar-anno ${activeAnnotationId === anno.id ? 'active' : ''}`}
+              >
+                <button
+                  type="button"
+                  className="stage3-sidebar-anno-btn"
+                  onClick={() => onJumpToAnnotation(anno.id)}
+                >
+                  <div className="stage3-sidebar-anno-head">
+                    <span className="anno-index-badge">#{idx + 1}</span>
+                    <span className="stage3-sidebar-anno-quote">「{anno.quote}」</span>
+                  </div>
+                  <div className="stage3-sidebar-anno-comment">{anno.comment}</div>
+                </button>
+                <button
+                  type="button"
+                  className="stage3-sidebar-anno-del"
+                  title="删除该批注"
+                  onClick={() => onDeleteAnnotation(anno.id)}
+                >
+                  ×
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
 
+      {/* Start revision trigger */}
+      <div className="field-group">
         <select
           className="select"
           value={model}
@@ -134,48 +171,38 @@ export const StageReviewSidebarControls: React.FC<StageReviewSidebarControlsProp
           <option value="flash_lite">模型: Flash Lite</option>
         </select>
 
-        <textarea
-          className="textarea"
-          rows={3}
-          value={instructions}
-          onChange={(e) => setInstructions(e.target.value)}
-          placeholder="可选要求：例如「删掉冗余背景，加强开头钩子」"
-        />
-
         <button
           type="button"
           className="btn btn-primary btn-sm"
           style={{ width: '100%' }}
-          disabled={!hasDraft || Boolean(runningJob)}
-          onClick={() => onRunAi({ action, model, instructions })}
+          disabled={(!hasDraft && stage3.versions.length === 0) || Boolean(runningJob)}
+          onClick={() => void onStartRevision(model)}
         >
           {runningJob ? (
             <>
               <span className="spinner" />
-              <span>AI 处理中…</span>
+              <span>AI 修改中…</span>
             </>
           ) : (
-            '启动 AI 处理'
+            '开始修改'
           )}
         </button>
 
-        {!hasDraft && (
-          <div style={{ fontSize: 11.5, color: 'var(--text-warning)' }}>
-            请先在「02 人类初稿」写完内容后再启动 AI。
-          </div>
-        )}
+        <div style={{ fontSize: 11, color: 'var(--text-tertiary)', textAlign: 'center' }}>
+          基于 {sourceLabel} → 生成 第 {nextVersionNumber} 版
+        </div>
 
         {runningJob && (
           <div style={{ fontSize: 11.5, color: 'var(--text-info)', display: 'flex', gap: 6, alignItems: 'center' }}>
             <span className="spinner" />
-            <span>后台处理中（{runningJob.conversationId.slice(0, 8)}…）</span>
+            <span>正在生成 {runningJob.targetFile || `第 ${nextVersionNumber} 版`}…</span>
           </div>
         )}
 
         {lastFallbackPrompt && (
           <div className="sidebar-fallback-box">
             <div style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>
-              可通过对话执行或复制 Prompt：
+              可通过对话执行或复制修改指令：
             </div>
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
               {canSendMessage && (
@@ -190,7 +217,7 @@ export const StageReviewSidebarControls: React.FC<StageReviewSidebarControlsProp
               <button
                 type="button"
                 className="btn btn-sm"
-                onClick={() => onCopyText(lastFallbackPrompt, 'Stage 03 Prompt')}
+                onClick={() => onCopyText(lastFallbackPrompt, 'Stage 03 修改 Prompt')}
               >
                 复制 Prompt
               </button>
@@ -209,56 +236,414 @@ export const StageReviewSidebarControls: React.FC<StageReviewSidebarControlsProp
   );
 };
 
-interface StageDiffCanvasProps {
-  draftContent: string;
-  polishedContent: string;
-  diffChangesOnly: boolean;
+interface Stage3PreviewCanvasProps {
+  articleTitle: string;
+  markdown: string;
+  activeVersionMeta: Stage3VersionMeta | null;
+  activeVersionNumber: number;
+  annotations: Stage3Annotation[];
+  generalFeedback: string;
+  activeAnnotationId: string | null;
+  jumpRequestTick: number;
+  onChangeGeneralFeedback: (next: string) => void;
+  onBlurGeneralFeedback: () => void;
+  onAddAnnotation: (draft: DraftSelectionAnchor, comment: string) => void;
+  onUpdateAnnotationComment: (id: string, comment: string) => void;
+  onDeleteAnnotation: (id: string) => void;
+  onSelectAnnotation: (id: string | null) => void;
 }
 
-export const StageDiffCanvas: React.FC<StageDiffCanvasProps> = ({
-  draftContent,
-  polishedContent,
-  diffChangesOnly,
+export const Stage3PreviewCanvas: React.FC<Stage3PreviewCanvasProps> = ({
+  articleTitle,
+  markdown,
+  activeVersionMeta,
+  activeVersionNumber,
+  annotations,
+  generalFeedback,
+  activeAnnotationId,
+  jumpRequestTick,
+  onChangeGeneralFeedback,
+  onBlurGeneralFeedback,
+  onAddAnnotation,
+  onUpdateAnnotationComment,
+  onDeleteAnnotation,
+  onSelectAnnotation,
 }) => {
-  const diff = useMemo(
-    () => computeLineDiff(draftContent, polishedContent),
-    [draftContent, polishedContent],
+  const layoutRef = useRef<HTMLDivElement | null>(null);
+  const previewRef = useRef<HTMLDivElement | null>(null);
+  const feedbackRef = useRef<HTMLTextAreaElement | null>(null);
+  const composerInputRef = useRef<HTMLTextAreaElement | null>(null);
+
+  const [draftSelection, setDraftSelection] = useState<DraftSelectionAnchor | null>(null);
+  const [draftComment, setDraftComment] = useState('');
+  const [cardTops, setCardTops] = useState<Record<string, number>>({});
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editingText, setEditingText] = useState('');
+
+  // Reset composer when switching versions
+  useEffect(() => {
+    setDraftSelection(null);
+    setDraftComment('');
+    setEditingId(null);
+  }, [activeVersionNumber]);
+
+  // Auto-grow general feedback textarea
+  useLayoutEffect(() => {
+    const el = feedbackRef.current;
+    if (!el) return;
+    const scrollParent = el.closest('.stage-section') as HTMLElement | null;
+    const prevTop = scrollParent?.scrollTop ?? 0;
+    el.style.height = '0px';
+    el.style.height = `${Math.max(el.scrollHeight, 44)}px`;
+    if (scrollParent) scrollParent.scrollTop = prevTop;
+  }, [generalFeedback, activeVersionNumber]);
+
+  const pendingHighlight: PendingHighlight | null = useMemo(() => {
+    if (!draftSelection) return null;
+    return {
+      id: '__pending_draft__',
+      quote: draftSelection.quote,
+      prefix: draftSelection.prefix,
+      suffix: draftSelection.suffix,
+    };
+  }, [draftSelection]);
+
+  const annotatedHtml = useMemo(
+    () => renderAnnotatedMarkdownHtml(markdown, annotations, pendingHighlight),
+    [markdown, annotations, pendingHighlight],
   );
 
-  const visibleDiffLines = useMemo(() => {
-    if (!diffChangesOnly) return diff.lines;
-    return diff.lines.filter((l) => l.kind !== 'same');
-  }, [diff, diffChangesOnly]);
+  // Highlight active <mark> in DOM without rewriting HTML string
+  useEffect(() => {
+    const previewEl = previewRef.current;
+    if (!previewEl) return;
+    const marks = previewEl.querySelectorAll('mark.as-anno-mark');
+    marks.forEach((m) => {
+      const id = m.getAttribute('data-anno-id');
+      if (id && id === activeAnnotationId) {
+        m.classList.add('active');
+      } else {
+        m.classList.remove('active');
+      }
+    });
+  }, [activeAnnotationId, annotatedHtml]);
+
+  // Scroll smoothly to requested annotation from sidebar
+  useEffect(() => {
+    if (!activeAnnotationId || jumpRequestTick === 0) return;
+    const previewEl = previewRef.current;
+    if (!previewEl) return;
+    const target = previewEl.querySelector(
+      `mark.as-anno-mark[data-anno-id="${CSS.escape(activeAnnotationId)}"]`,
+    );
+    if (target instanceof HTMLElement) {
+      target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  }, [activeAnnotationId, jumpRequestTick]);
+
+  // Position margin cards beside their highlighted <mark> elements with collision avoidance
+  const recomputePositions = useCallback(() => {
+    const layoutEl = layoutRef.current;
+    const previewEl = previewRef.current;
+    if (!layoutEl || !previewEl) return;
+
+    const layoutRect = layoutEl.getBoundingClientRect();
+    const rawTargets: Array<{ id: string; top: number; heightHint: number }> = [];
+
+    if (draftSelection) {
+      rawTargets.push({
+        id: '__draft__',
+        top: draftSelection.topOffset,
+        heightHint: 165,
+      });
+    }
+
+    for (const anno of annotations) {
+      const mark = previewEl.querySelector(
+        `mark.as-anno-mark[data-anno-id="${CSS.escape(anno.id)}"]`,
+      );
+      if (mark instanceof HTMLElement) {
+        const rect = mark.getBoundingClientRect();
+        rawTargets.push({
+          id: anno.id,
+          top: Math.max(0, rect.top - layoutRect.top),
+          heightHint: 98,
+        });
+      } else {
+        rawTargets.push({ id: anno.id, top: 80, heightHint: 98 });
+      }
+    }
+
+    rawTargets.sort((a, b) => a.top - b.top);
+    const nextTops: Record<string, number> = {};
+    let minNextTop = 0;
+    for (const item of rawTargets) {
+      const placed = Math.max(item.top, minNextTop);
+      nextTops[item.id] = placed;
+      minNextTop = placed + item.heightHint;
+    }
+    setCardTops(nextTops);
+  }, [annotations, draftSelection]);
+
+  useLayoutEffect(() => {
+    recomputePositions();
+  }, [recomputePositions, annotatedHtml, generalFeedback]);
+
+  useEffect(() => {
+    const layoutEl = layoutRef.current;
+    if (!layoutEl || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(() => recomputePositions());
+    observer.observe(layoutEl);
+    return () => observer.disconnect();
+  }, [recomputePositions]);
+
+  const handlePreviewMouseUp = () => {
+    const previewEl = previewRef.current;
+    const layoutEl = layoutRef.current;
+    if (!previewEl || !layoutEl) return;
+
+    const sel = window.getSelection();
+    if (!sel || sel.isCollapsed || sel.rangeCount === 0) return;
+
+    const range = sel.getRangeAt(0);
+    if (!previewEl.contains(range.commonAncestorContainer)) return;
+
+    const quote = range.toString().trim();
+    if (!quote) return;
+
+    const preRange = document.createRange();
+    preRange.selectNodeContents(previewEl);
+    preRange.setEnd(range.startContainer, range.startOffset);
+    const prefix = preRange.toString().slice(-32);
+
+    const postRange = document.createRange();
+    postRange.selectNodeContents(previewEl);
+    postRange.setStart(range.endContainer, range.endOffset);
+    const suffix = postRange.toString().slice(0, 32);
+
+    const blocks = Array.from(previewEl.children);
+    let blockIndex = 0;
+    for (let i = 0; i < blocks.length; i++) {
+      if (blocks[i].contains(range.startContainer)) {
+        blockIndex = i;
+        break;
+      }
+    }
+
+    const selRect = range.getBoundingClientRect();
+    const layoutRect = layoutEl.getBoundingClientRect();
+    const topOffset = Math.max(12, selRect.top - layoutRect.top);
+
+    setDraftSelection({
+      quote,
+      prefix,
+      suffix,
+      blockIndex,
+      topOffset,
+    });
+    setDraftComment('');
+    onSelectAnnotation(null);
+  };
+
+  const handlePreviewClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    const target = e.target as HTMLElement | null;
+    const mark = target?.closest('mark.as-anno-mark');
+    if (mark) {
+      const id = mark.getAttribute('data-anno-id');
+      if (id && id !== '__pending_draft__') {
+        onSelectAnnotation(id);
+      }
+    }
+  };
+
+  const handleCommitDraft = () => {
+    if (!draftSelection || !draftComment.trim()) return;
+    onAddAnnotation(draftSelection, draftComment.trim());
+    setDraftSelection(null);
+    setDraftComment('');
+    window.getSelection()?.removeAllRanges();
+  };
+
+  const versionBadgeText =
+    activeVersionNumber === 0
+      ? '02 初稿基线 · 预览批注模式'
+      : `第 ${activeVersionNumber} 版 · ${
+          activeVersionMeta?.parentVersion == null
+            ? '来自 02 初稿'
+            : `来自 第 ${activeVersionMeta.parentVersion} 版`
+        }`;
 
   return (
-    <div className="pure-diff-canvas">
-      <div className="pure-diff-caption">
-        <span>02-draft.md → 03-polished.md</span>
-        <span style={{ color: 'var(--text-success)' }}>+{diff.added}</span>
-        <span style={{ color: 'var(--text-danger)' }}>-{diff.removed}</span>
-        {diff.truncated && <span style={{ color: 'var(--text-warning)' }}>(已截断)</span>}
+    <div ref={layoutRef} className="stage3-layout">
+      {/* Center 40-char Read-Only Editorial Column */}
+      <div className="stage3-preview-col">
+        <div className="stage3-header-block">
+          <div className="stage3-version-pill">{versionBadgeText}</div>
+          <h1 className="stage3-readonly-title">{articleTitle || '未命名文章'}</h1>
+
+          <div className="stage3-general-box">
+            <div className="stage3-general-label">通用意见区</div>
+            <textarea
+              ref={feedbackRef}
+              className="stage3-general-textarea"
+              value={generalFeedback}
+              onChange={(e) => onChangeGeneralFeedback(e.target.value)}
+              onBlur={onBlurGeneralFeedback}
+              placeholder="填写针对当前版本的整体修改意见（例如：调整结构节奏、精简开头、强化某部分论据）..."
+            />
+          </div>
+        </div>
+
+        <div
+          ref={previewRef}
+          className="stage3-preview-body md-preview"
+          onMouseUp={handlePreviewMouseUp}
+          onClick={handlePreviewClick}
+          dangerouslySetInnerHTML={{ __html: annotatedHtml }}
+        />
       </div>
 
-      {visibleDiffLines.length === 0 ? (
-        <div style={{ padding: '24px 0', color: 'var(--text-tertiary)', fontFamily: 'var(--font-ui)' }}>
-          {polishedContent.trim()
-            ? '03-polished.md 与 02-draft.md 内容完全一致。'
-            : '尚无 03-polished.md 内容可供对比。'}
-        </div>
-      ) : (
-        <div>
-          {visibleDiffLines.map((line, idx) => (
-            <div key={idx} className={`diff-line ${line.kind}`}>
-              <span className="diff-ln">{line.oldLineNo ?? ''}</span>
-              <span className="diff-ln">{line.newLineNo ?? ''}</span>
-              <span className="diff-sigil">
-                {line.kind === 'add' ? '+' : line.kind === 'remove' ? '-' : ' '}
-              </span>
-              <span>{line.text || ' '}</span>
+      {/* Right Annotation Margin Column */}
+      <aside className="stage3-margin-col" aria-label="右侧批注区">
+        {draftSelection && (
+          <div
+            className="stage3-margin-card composer"
+            style={{ top: cardTops['__draft__'] ?? draftSelection.topOffset }}
+          >
+            <div className="stage3-margin-quote">「{draftSelection.quote}」</div>
+            <textarea
+              ref={composerInputRef}
+              className="textarea"
+              rows={3}
+              value={draftComment}
+              onChange={(e) => setDraftComment(e.target.value)}
+              onKeyDown={(e) => {
+                if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+                  e.preventDefault();
+                  handleCommitDraft();
+                } else if (e.key === 'Escape') {
+                  setDraftSelection(null);
+                  setDraftComment('');
+                }
+              }}
+              placeholder="点击输入对选中文字的批注... (Cmd+Enter 添加)"
+            />
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6 }}>
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => {
+                  setDraftSelection(null);
+                  setDraftComment('');
+                }}
+              >
+                取消
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                disabled={!draftComment.trim()}
+                onClick={handleCommitDraft}
+              >
+                添加批注
+              </button>
             </div>
-          ))}
-        </div>
-      )}
+          </div>
+        )}
+
+        {annotations.map((anno, idx) => {
+          const top = cardTops[anno.id] ?? idx * 110;
+          const isActive = activeAnnotationId === anno.id;
+          const isEditing = editingId === anno.id;
+          return (
+            <div
+              key={anno.id}
+              className={`stage3-margin-card ${isActive ? 'active' : ''}`}
+              style={{ top }}
+              onClick={() => onSelectAnnotation(anno.id)}
+            >
+              <div className="stage3-margin-card-head">
+                <span className="anno-index-badge">#{idx + 1}</span>
+                <span className="stage3-margin-quote-inline">「{anno.quote}」</span>
+                <button
+                  type="button"
+                  className="stage3-sidebar-anno-del"
+                  title="删除批注"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onDeleteAnnotation(anno.id);
+                  }}
+                >
+                  ×
+                </button>
+              </div>
+
+              {isEditing ? (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }} onClick={(e) => e.stopPropagation()}>
+                  <textarea
+                    autoFocus
+                    className="textarea"
+                    rows={2}
+                    value={editingText}
+                    onChange={(e) => setEditingText(e.target.value)}
+                    onKeyDown={(e) => {
+                      if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+                        e.preventDefault();
+                        if (editingText.trim()) {
+                          onUpdateAnnotationComment(anno.id, editingText.trim());
+                        }
+                        setEditingId(null);
+                      } else if (e.key === 'Escape') {
+                        setEditingId(null);
+                      }
+                    }}
+                  />
+                  <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6 }}>
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={() => setEditingId(null)}
+                    >
+                      取消
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-primary btn-sm"
+                      onClick={() => {
+                        if (editingText.trim()) {
+                          onUpdateAnnotationComment(anno.id, editingText.trim());
+                        }
+                        setEditingId(null);
+                      }}
+                    >
+                      保存
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div
+                  className="stage3-margin-comment"
+                  title="点击编辑批注"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onSelectAnnotation(anno.id);
+                    setEditingId(anno.id);
+                    setEditingText(anno.comment);
+                  }}
+                >
+                  {anno.comment}
+                </div>
+              )}
+            </div>
+          );
+        })}
+
+        {!draftSelection && annotations.length === 0 && (
+          <div className="stage3-margin-hint">
+            划选左侧任意段落文字，即可在此添加局部修改批注。
+          </div>
+        )}
+      </aside>
     </div>
   );
 };

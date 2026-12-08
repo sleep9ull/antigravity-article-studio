@@ -30,6 +30,9 @@ import type {
   DailyActivity,
   ObsidianVaultCandidate,
   OverviewStats,
+  Stage3Annotation,
+  Stage3State,
+  Stage3VersionMeta,
   StageFilePayload,
 } from './types.js';
 
@@ -52,6 +55,8 @@ const STAGE_LABELS: Record<string, string> = {
 
 const SAFE_ID_RE = /^(?:legacy:)?[^\0/\\]+$/;
 const DERIVATIVE_FILE_RE = /^04-[A-Za-z0-9._-]+\.md$/;
+const STAGE3_VERSION_FILE_RE = /^03-polished-v(\d+)\.md$/;
+const STAGE3_META_FILENAME = '.stage3-meta.json';
 
 export function isIgnoredEntry(name: string): boolean {
   if (!name || name.startsWith('.')) return true;
@@ -66,7 +71,8 @@ export function isValidStageFileName(file: string): boolean {
     file === '01-topic.md' ||
     file === '02-draft.md' ||
     file === '03-review.md' ||
-    file === '03-polished.md'
+    file === '03-polished.md' ||
+    STAGE3_VERSION_FILE_RE.test(file)
   ) {
     return true;
   }
@@ -85,6 +91,8 @@ export function sanitizeDerivativeSlug(rawSlug: string): string {
 
 export function labelForStageFile(file: string): string {
   if (file in STAGE_LABELS) return STAGE_LABELS[file];
+  const vMatch = file.match(STAGE3_VERSION_FILE_RE);
+  if (vMatch) return `03 第 ${vMatch[1]} 版`;
   if (file === '04-en.md') return '04 英文稿 (EN)';
   if (file === '04-x-thread.md') return '04 X Thread';
   if (file === '04-newsletter.md') return '04 Newsletter';
@@ -647,6 +655,191 @@ function resolveArticleLocation(
   throw new Error(`Article not found: ${articleId}`);
 }
 
+function isPlainRecord(val: unknown): val is Record<string, unknown> {
+  return typeof val === 'object' && val !== null && !Array.isArray(val);
+}
+
+function readRawStage3Meta(folderPath: string): {
+  activeVersion?: number;
+  versions: Stage3VersionMeta[];
+  annotationsByVersion: Record<string, Stage3Annotation[]>;
+  generalFeedbackByVersion: Record<string, string>;
+} {
+  const empty = {
+    versions: [] as Stage3VersionMeta[],
+    annotationsByVersion: {} as Record<string, Stage3Annotation[]>,
+    generalFeedbackByVersion: {} as Record<string, string>,
+  };
+  const metaPath = join(folderPath, STAGE3_META_FILENAME);
+  if (!existsSync(metaPath)) return empty;
+  try {
+    const raw: unknown = JSON.parse(readFileSync(metaPath, 'utf8'));
+    if (!isPlainRecord(raw)) return empty;
+
+    const versions: Stage3VersionMeta[] = [];
+    if (Array.isArray(raw.versions)) {
+      for (const item of raw.versions) {
+        if (!isPlainRecord(item) || typeof item.version !== 'number' || typeof item.file !== 'string') {
+          continue;
+        }
+        versions.push({
+          version: item.version,
+          file: item.file,
+          parentVersion: typeof item.parentVersion === 'number' ? item.parentVersion : null,
+          generalFeedback: typeof item.generalFeedback === 'string' ? item.generalFeedback : '',
+          annotationsUsedCount:
+            typeof item.annotationsUsedCount === 'number' ? item.annotationsUsedCount : 0,
+          createdAt: typeof item.createdAt === 'string' ? item.createdAt : '',
+          wordCount: typeof item.wordCount === 'number' ? item.wordCount : 0,
+        });
+      }
+    }
+
+    const annotationsByVersion: Record<string, Stage3Annotation[]> = {};
+    if (isPlainRecord(raw.annotationsByVersion)) {
+      for (const [k, arr] of Object.entries(raw.annotationsByVersion)) {
+        if (!Array.isArray(arr)) continue;
+        const parsedArr: Stage3Annotation[] = [];
+        for (const a of arr) {
+          if (!isPlainRecord(a) || typeof a.id !== 'string' || typeof a.quote !== 'string') continue;
+          parsedArr.push({
+            id: a.id,
+            version: typeof a.version === 'number' ? a.version : Number(k) || 1,
+            quote: a.quote,
+            prefix: typeof a.prefix === 'string' ? a.prefix : '',
+            suffix: typeof a.suffix === 'string' ? a.suffix : '',
+            blockIndex: typeof a.blockIndex === 'number' ? a.blockIndex : 0,
+            comment: typeof a.comment === 'string' ? a.comment : '',
+            createdAt: typeof a.createdAt === 'string' ? a.createdAt : '',
+            updatedAt: typeof a.updatedAt === 'string' ? a.updatedAt : '',
+          });
+        }
+        annotationsByVersion[k] = parsedArr;
+      }
+    }
+
+    const generalFeedbackByVersion: Record<string, string> = {};
+    if (isPlainRecord(raw.generalFeedbackByVersion)) {
+      for (const [k, v] of Object.entries(raw.generalFeedbackByVersion)) {
+        if (typeof v === 'string') {
+          generalFeedbackByVersion[k] = v;
+        }
+      }
+    }
+
+    return {
+      activeVersion: typeof raw.activeVersion === 'number' ? raw.activeVersion : undefined,
+      versions,
+      annotationsByVersion,
+      generalFeedbackByVersion,
+    };
+  } catch {
+    return empty;
+  }
+}
+
+function writeRawStage3Meta(
+  folderPath: string,
+  meta: {
+    activeVersion?: number;
+    versions: Stage3VersionMeta[];
+    annotationsByVersion: Record<string, Stage3Annotation[]>;
+    generalFeedbackByVersion: Record<string, string>;
+  },
+): void {
+  const metaPath = join(folderPath, STAGE3_META_FILENAME);
+  const tmpPath = `${metaPath}.${process.pid}.${Date.now()}.tmp`;
+  writeFileSync(tmpPath, JSON.stringify(meta, null, 2), 'utf8');
+  renameSync(tmpPath, metaPath);
+}
+
+function listStage3VersionFilesOnDisk(folderPath: string): Map<number, string> {
+  const result = new Map<number, string>();
+  try {
+    const entries = readdirSync(folderPath, { withFileTypes: true });
+    for (const entry of entries) {
+      if (!entry.isFile()) continue;
+      const m = entry.name.match(STAGE3_VERSION_FILE_RE);
+      if (m) {
+        const ver = Number.parseInt(m[1], 10);
+        if (Number.isFinite(ver) && ver > 0) {
+          result.set(ver, entry.name);
+        }
+      }
+    }
+  } catch {
+    // ignore
+  }
+  return result;
+}
+
+export function loadStage3State(folderPath: string): Stage3State {
+  const rawMeta = readRawStage3Meta(folderPath);
+  const diskMap = listStage3VersionFilesOnDisk(folderPath);
+  const metaByVer = new Map<number, Stage3VersionMeta>();
+  for (const v of rawMeta.versions) {
+    metaByVer.set(v.version, v);
+  }
+
+  const versions: Stage3VersionMeta[] = [];
+
+  if (diskMap.size === 0) {
+    const legacyPolishedPath = join(folderPath, '03-polished.md');
+    const info = safeReadText(legacyPolishedPath);
+    if (info.exists && info.content.trim().length > 0) {
+      const existingV1 = metaByVer.get(1);
+      versions.push({
+        version: 1,
+        file: '03-polished.md',
+        parentVersion: null,
+        generalFeedback: existingV1?.generalFeedback ?? '',
+        annotationsUsedCount: existingV1?.annotationsUsedCount ?? 0,
+        createdAt: existingV1?.createdAt || toIsoTime(info.birthtimeMs || info.mtimeMs),
+        wordCount: countWords(info.content).total,
+      });
+    }
+  } else {
+    const sortedEntries = Array.from(diskMap.entries()).sort((a, b) => a[0] - b[0]);
+    for (const [ver, fileName] of sortedEntries) {
+      const filePath = join(folderPath, fileName);
+      const info = safeReadText(filePath);
+      if (!info.exists) continue;
+      const existing = metaByVer.get(ver);
+      versions.push({
+        version: ver,
+        file: fileName,
+        parentVersion:
+          existing?.parentVersion !== undefined
+            ? existing.parentVersion
+            : ver > 1
+              ? ver - 1
+              : null,
+        generalFeedback: existing?.generalFeedback ?? '',
+        annotationsUsedCount: existing?.annotationsUsedCount ?? 0,
+        createdAt: existing?.createdAt || toIsoTime(info.birthtimeMs || info.mtimeMs),
+        wordCount: countWords(info.content).total,
+      });
+    }
+  }
+
+  let activeVersion = 0;
+  if (versions.length > 0) {
+    const hasPreferred =
+      typeof rawMeta.activeVersion === 'number' &&
+      versions.some((v) => v.version === rawMeta.activeVersion);
+    activeVersion = hasPreferred
+      ? (rawMeta.activeVersion as number)
+      : versions[versions.length - 1].version;
+  }
+
+  return {
+    activeVersion,
+    versions,
+    annotationsByVersion: rawMeta.annotationsByVersion,
+    generalFeedbackByVersion: rawMeta.generalFeedbackByVersion,
+  };
+}
+
 export function getArticleDetail(
   workspaceDir: string,
   articleId: string,
@@ -686,11 +879,16 @@ export function getArticleDetail(
     throw new Error(`Folder is not a valid Article Studio article: ${articleId}`);
   }
 
+  const versionFiles = Array.from(listStage3VersionFilesOnDisk(loc.folderPath).entries())
+    .sort((a, b) => a[0] - b[0])
+    .map(([, f]) => f);
+
   const stageFilesOrder = [
     '01-topic.md',
     '02-draft.md',
     '03-review.md',
     '03-polished.md',
+    ...versionFiles,
     ...folderRes.summary.derivativeFiles,
   ];
 
@@ -710,10 +908,13 @@ export function getArticleDetail(
     };
   });
 
+  const stage3 = loadStage3State(loc.folderPath);
+
   return {
     article: folderRes.summary,
     files,
     activeAiJobs,
+    stage3,
   };
 }
 
@@ -912,6 +1113,37 @@ export function saveStageFile(
 
   writeFileSync(targetPath, content, 'utf8');
 
+  const versionMatch = file.match(STAGE3_VERSION_FILE_RE);
+  if (versionMatch) {
+    const ver = Number.parseInt(versionMatch[1], 10);
+    // Mirror latest generated revision to 03-polished.md so overview/Obsidian/Stage 04 stay in sync
+    const polishedPath = assertInsideWorkspace(workspaceDir, join(loc.folderPath, '03-polished.md'));
+    writeFileSync(polishedPath, content, 'utf8');
+
+    const rawMeta = readRawStage3Meta(loc.folderPath);
+    const existingIdx = rawMeta.versions.findIndex((v) => v.version === ver);
+    const wcTotal = countWords(content).total;
+    if (existingIdx >= 0) {
+      rawMeta.versions[existingIdx] = {
+        ...rawMeta.versions[existingIdx],
+        file,
+        wordCount: wcTotal,
+      };
+    } else {
+      rawMeta.versions.push({
+        version: ver,
+        file,
+        parentVersion: ver > 1 ? ver - 1 : null,
+        generalFeedback: '',
+        annotationsUsedCount: 0,
+        createdAt: new Date().toISOString(),
+        wordCount: wcTotal,
+      });
+    }
+    rawMeta.activeVersion = ver;
+    writeRawStage3Meta(loc.folderPath, rawMeta);
+  }
+
   if (file === '01-topic.md') {
     if (metadata) {
       updateTopicFrontmatter(topicPath, metadata, true);
@@ -928,7 +1160,11 @@ export function saveStageFile(
     const parsedTopic = parseFrontmatter(readFileSync(topicPath, 'utf8'));
     const curStatus = normalizeStatus(parsedTopic.data.status, 'topic');
     if (curStatus !== 'published') {
-      if (file === '03-polished.md' && content.trim().length > 0 && curStatus !== 'polished') {
+      if (
+        (file === '03-polished.md' || Boolean(versionMatch)) &&
+        content.trim().length > 0 &&
+        curStatus !== 'polished'
+      ) {
         updateTopicFrontmatter(topicPath, { status: 'polished' }, false);
       } else if (
         file === '03-review.md' &&
@@ -943,6 +1179,146 @@ export function saveStageFile(
   }
 
   return getArticleDetail(workspaceDir, articleId);
+}
+
+export function saveStage3Feedback(
+  workspaceDir: string,
+  articleId: string,
+  patch: {
+    activeVersion?: number;
+    version?: number;
+    annotations?: Stage3Annotation[];
+    generalFeedback?: string;
+  },
+): ArticleDetail {
+  const loc = resolveArticleLocation(workspaceDir, articleId);
+  if (loc.isLegacy) {
+    throw new Error('Upgrade the legacy .md article to a staged folder before saving Stage 03 feedback.');
+  }
+
+  const state = loadStage3State(loc.folderPath);
+  const rawMeta = readRawStage3Meta(loc.folderPath);
+  const nextMeta = {
+    activeVersion: patch.activeVersion !== undefined ? patch.activeVersion : state.activeVersion,
+    versions: rawMeta.versions.length > 0 ? rawMeta.versions : state.versions,
+    annotationsByVersion: { ...state.annotationsByVersion },
+    generalFeedbackByVersion: { ...state.generalFeedbackByVersion },
+  };
+
+  if (patch.version !== undefined) {
+    const key = String(patch.version);
+    if (patch.annotations !== undefined) {
+      nextMeta.annotationsByVersion[key] = patch.annotations;
+    }
+    if (patch.generalFeedback !== undefined) {
+      nextMeta.generalFeedbackByVersion[key] = patch.generalFeedback;
+    }
+  }
+
+  writeRawStage3Meta(loc.folderPath, nextMeta);
+  return getArticleDetail(workspaceDir, articleId);
+}
+
+export function prepareStage3Revision(
+  workspaceDir: string,
+  articleId: string,
+  input: {
+    sourceVersion: number;
+    generalFeedback: string;
+    annotations: Stage3Annotation[];
+  },
+): {
+  sourceFile: string;
+  targetVersion: number;
+  targetFile: string;
+  detail: ArticleDetail;
+} {
+  const loc = resolveArticleLocation(workspaceDir, articleId);
+  if (loc.isLegacy) {
+    throw new Error('Upgrade the legacy .md article to a staged folder before generating Stage 03 revisions.');
+  }
+
+  const currentState = loadStage3State(loc.folderPath);
+  const rawMeta = readRawStage3Meta(loc.folderPath);
+  const versionsList: Stage3VersionMeta[] = [];
+  const mergedByVer = new Map<number, Stage3VersionMeta>();
+  for (const v of rawMeta.versions) mergedByVer.set(v.version, v);
+  for (const v of currentState.versions) mergedByVer.set(v.version, v);
+
+  // Snapshot existing 03-polished.md -> 03-polished-v1.md before creating v2+
+  if (input.sourceVersion === 1) {
+    const v1Path = assertInsideWorkspace(workspaceDir, join(loc.folderPath, '03-polished-v1.md'));
+    const legacyPolishedPath = assertInsideWorkspace(workspaceDir, join(loc.folderPath, '03-polished.md'));
+    if (!existsSync(v1Path) && existsSync(legacyPolishedPath)) {
+      const legacyText = readFileSync(legacyPolishedPath, 'utf8');
+      writeFileSync(v1Path, legacyText, 'utf8');
+    }
+    const existingV1 = mergedByVer.get(1);
+    if (existingV1) {
+      mergedByVer.set(1, { ...existingV1, file: '03-polished-v1.md' });
+    }
+  }
+
+  let sourceFile = '02-draft.md';
+  if (input.sourceVersion > 0) {
+    const vMeta = mergedByVer.get(input.sourceVersion);
+    sourceFile = vMeta?.file || `03-polished-v${input.sourceVersion}.md`;
+    const srcPath = assertInsideWorkspace(workspaceDir, join(loc.folderPath, sourceFile));
+    if (!existsSync(srcPath)) {
+      throw new Error(`Source version file not found: ${sourceFile}`);
+    }
+  } else {
+    const draftPath = assertInsideWorkspace(workspaceDir, join(loc.folderPath, '02-draft.md'));
+    if (!existsSync(draftPath) || !readFileSync(draftPath, 'utf8').trim()) {
+      throw new Error('02-draft.md is empty; complete the human draft before running Stage 03.');
+    }
+  }
+
+  const diskVersions = Array.from(listStage3VersionFilesOnDisk(loc.folderPath).keys());
+  const maxExisting = Math.max(
+    0,
+    ...diskVersions,
+    ...currentState.versions.map((v) => v.version),
+  );
+  const targetVersion = maxExisting + 1;
+  const targetFile = `03-polished-v${targetVersion}.md`;
+
+  const annotationsByVersion = {
+    ...currentState.annotationsByVersion,
+    [String(input.sourceVersion)]: input.annotations,
+  };
+  const generalFeedbackByVersion = {
+    ...currentState.generalFeedbackByVersion,
+    [String(input.sourceVersion)]: input.generalFeedback,
+  };
+
+  mergedByVer.set(targetVersion, {
+    version: targetVersion,
+    file: targetFile,
+    parentVersion: input.sourceVersion === 0 ? null : input.sourceVersion,
+    generalFeedback: input.generalFeedback,
+    annotationsUsedCount: input.annotations.length,
+    createdAt: new Date().toISOString(),
+    wordCount: 0,
+  });
+
+  for (const v of Array.from(mergedByVer.values()).sort((a, b) => a.version - b.version)) {
+    versionsList.push(v);
+  }
+
+  writeRawStage3Meta(loc.folderPath, {
+    activeVersion: currentState.activeVersion,
+    versions: versionsList,
+    annotationsByVersion,
+    generalFeedbackByVersion,
+  });
+
+  return {
+    sourceFile,
+    targetVersion,
+    targetFile,
+    detail: getArticleDetail(workspaceDir, articleId),
+  };
 }
 
 export function createDerivativeFile(
