@@ -868,7 +868,7 @@ textarea {
 
 .stage-column {
   width: 100%;
-  max-width: 496px;
+  max-width: 646px;
   margin: 0 auto;
   flex: 1;
   min-height: 0;
@@ -878,7 +878,7 @@ textarea {
 }
 
 .stage-column.wide {
-  max-width: 1020px;
+  max-width: 1320px;
 }
 
 .field-group {
@@ -920,6 +920,14 @@ textarea {
   font-size: 15px;
   line-height: 1.85;
   letter-spacing: 0.01em;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.pure-editor-textarea::-webkit-scrollbar,
+.pure-editor-preview::-webkit-scrollbar,
+.pure-diff-canvas::-webkit-scrollbar {
+  display: none;
 }
 
 .pure-editor-textarea::placeholder {
@@ -934,6 +942,8 @@ textarea {
   background: transparent;
   font-size: 15px;
   line-height: 1.85;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
 }
 
 .pure-editor-panes.split .pure-editor-preview {
@@ -955,6 +965,8 @@ textarea {
   padding: 24px 0 10vh;
   font-family: var(--font-mono);
   font-size: 13px;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
 }
 
 .pure-diff-caption {
