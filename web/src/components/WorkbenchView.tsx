@@ -8,7 +8,6 @@ import type {
   StageId,
 } from '../types';
 import { computeLineDiff } from '../utils/diff';
-import { countMarkdownWords } from '../utils/markdown';
 import { MarkdownEditor } from './MarkdownEditor';
 import { StageDerivativesSidebarControls } from './StageDerivativesPanel';
 import {
@@ -211,10 +210,6 @@ export const WorkbenchView: React.FC<WorkbenchViewProps> = ({
   }, [article.isLegacySingleFile, selectedDerivativeFile, stage, stage3Tab]);
 
   const activeCanvasContent = activeCanvasFile ? fileContent(activeCanvasFile) : '';
-  const activeCanvasWc = useMemo(
-    () => countMarkdownWords(activeCanvasContent),
-    [activeCanvasContent],
-  );
 
   const stage3DiffSummary = useMemo(() => {
     if (stage !== '03' || stage3Tab !== 'diff' || article.isLegacySingleFile) {
@@ -329,20 +324,6 @@ export const WorkbenchView: React.FC<WorkbenchViewProps> = ({
                 >
                   一键升级为四阶段目录
                 </button>
-              </div>
-            )}
-
-            {activeCanvasFile && (
-              <div className="sidebar-stat-line">
-                <span style={{ fontFamily: 'var(--font-mono)', fontSize: 11.5 }}>
-                  {activeCanvasFile}
-                </span>
-                <span>
-                  {activeCanvasWc.total.toLocaleString()} 字
-                  {activeCanvasWc.readingMinutes > 0
-                    ? ` · ${activeCanvasWc.readingMinutes} 分钟`
-                    : ''}
-                </span>
               </div>
             )}
 
