@@ -271,6 +271,7 @@ export const Stage3PreviewCanvas: React.FC<Stage3PreviewCanvasProps> = ({
 }) => {
   const layoutRef = useRef<HTMLDivElement | null>(null);
   const previewRef = useRef<HTMLDivElement | null>(null);
+  const generalBoxRef = useRef<HTMLDivElement | null>(null);
   const feedbackRef = useRef<HTMLTextAreaElement | null>(null);
   const composerInputRef = useRef<HTMLTextAreaElement | null>(null);
 
@@ -376,7 +377,10 @@ export const Stage3PreviewCanvas: React.FC<Stage3PreviewCanvasProps> = ({
 
     rawTargets.sort((a, b) => a.top - b.top);
     const nextTops: Record<string, number> = {};
-    let minNextTop = 0;
+    const generalBoxEl = generalBoxRef.current;
+    let minNextTop = generalBoxEl
+      ? generalBoxEl.offsetTop + generalBoxEl.offsetHeight + 16
+      : 0;
     for (const item of rawTargets) {
       const placed = Math.max(item.top, minNextTop);
       nextTops[item.id] = placed;
@@ -480,18 +484,6 @@ export const Stage3PreviewCanvas: React.FC<Stage3PreviewCanvasProps> = ({
         <div className="stage3-header-block">
           <div className="stage3-version-pill">{versionBadgeText}</div>
           <h1 className="stage3-readonly-title">{articleTitle || '未命名文章'}</h1>
-
-          <div className="stage3-general-box">
-            <div className="stage3-general-label">通用意见区</div>
-            <textarea
-              ref={feedbackRef}
-              className="stage3-general-textarea"
-              value={generalFeedback}
-              onChange={(e) => onChangeGeneralFeedback(e.target.value)}
-              onBlur={onBlurGeneralFeedback}
-              placeholder="填写针对当前版本的整体修改意见（例如：调整结构节奏、精简开头、强化某部分论据）..."
-            />
-          </div>
         </div>
 
         <div
@@ -505,6 +497,18 @@ export const Stage3PreviewCanvas: React.FC<Stage3PreviewCanvasProps> = ({
 
       {/* Right Annotation Margin Column */}
       <aside className="stage3-margin-col" aria-label="右侧批注区">
+        <div ref={generalBoxRef} className="stage3-general-box">
+          <div className="stage3-general-label">通用意见区</div>
+          <textarea
+            ref={feedbackRef}
+            className="stage3-general-textarea"
+            value={generalFeedback}
+            onChange={(e) => onChangeGeneralFeedback(e.target.value)}
+            onBlur={onBlurGeneralFeedback}
+            placeholder="填写针对当前版本的整体修改意见（例如：调整结构节奏、精简开头、强化某部分论据）..."
+          />
+        </div>
+
         {draftSelection && (
           <div
             className="stage3-margin-card composer"
