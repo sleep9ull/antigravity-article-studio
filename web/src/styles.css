@@ -794,7 +794,7 @@ textarea {
 
 .stage-column {
   width: 100%;
-  max-width: clamp(460px, 35vw, 700px);
+  max-width: 508px;
   margin: 0 auto;
   flex: 1;
   min-height: 0;
@@ -805,7 +805,7 @@ textarea {
 }
 
 .stage-column.wide {
-  max-width: clamp(820px, 68vw, 1280px);
+  max-width: 1020px;
 }
 
 .meta-strip {
@@ -899,23 +899,24 @@ textarea {
   width: 100%;
   height: 100%;
   min-height: 220px;
-  padding: 16px 18px;
+  padding: 18px 22px;
   border: none;
   outline: none;
   resize: none;
   background: var(--bg-primary);
   color: var(--text-primary);
   font-family: var(--font-mono);
-  font-size: 13.5px;
-  line-height: 1.75;
+  font-size: 15px;
+  line-height: 1.8;
 }
 
 .editor-preview {
   height: 100%;
   overflow-y: auto;
-  padding: 16px 22px;
+  padding: 18px 22px;
   border-left: 1px solid var(--border-secondary);
-  line-height: 1.75;
+  font-size: 15px;
+  line-height: 1.8;
 }
 
 .editor-panes:not(.split) .editor-preview {
