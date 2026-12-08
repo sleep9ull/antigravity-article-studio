@@ -863,17 +863,26 @@ textarea {
   display: flex;
   flex-direction: column;
   padding: 0 24px;
-  overflow: hidden;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.stage-section::-webkit-scrollbar,
+.pure-editor-textarea::-webkit-scrollbar,
+.pure-diff-canvas::-webkit-scrollbar {
+  display: none;
 }
 
 .stage-column {
   width: 100%;
   max-width: 646px;
+  min-height: 100%;
   margin: 0 auto;
-  flex: 1;
-  min-height: 0;
   display: flex;
   flex-direction: column;
+  padding-bottom: 45vh;
   transition: max-width 0.16s ease;
 }
 
@@ -916,12 +925,13 @@ textarea {
 
 .pure-editor-textarea {
   width: 100%;
-  flex: 1;
-  min-height: 240px;
-  padding: 10px 22px 45vh;
+  flex: 0 0 auto;
+  min-height: 360px;
+  padding: 10px 22px 24px;
   border: none;
   outline: none;
   resize: none;
+  overflow: hidden;
   background: transparent;
   color: var(--text-primary);
   font-family: var(--font-ui);
@@ -930,11 +940,6 @@ textarea {
   letter-spacing: 0.01em;
   scrollbar-width: none;
   -ms-overflow-style: none;
-}
-
-.pure-editor-textarea::-webkit-scrollbar,
-.pure-diff-canvas::-webkit-scrollbar {
-  display: none;
 }
 
 .pure-editor-textarea::placeholder {
@@ -950,10 +955,9 @@ textarea {
 }
 
 .pure-diff-canvas {
-  flex: 1;
-  min-height: 0;
-  overflow: auto;
-  padding: 16px 22px 10vh;
+  flex: 0 0 auto;
+  overflow: visible;
+  padding: 16px 22px 24px;
   font-family: var(--font-mono);
   font-size: 13px;
   scrollbar-width: none;
