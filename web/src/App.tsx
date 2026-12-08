@@ -581,8 +581,11 @@ export const App: React.FC = () => {
     }
   };
 
-  const handleOpenInObsidian = async (targetPath: string) => {
-    await callTool('app_open_in_obsidian', { path: targetPath });
+  const handleOpenInObsidian = async (targetPath: string, revealInFinder = false) => {
+    await callTool('app_open_in_obsidian', {
+      path: targetPath,
+      reveal_in_finder: revealInFinder,
+    });
   };
 
   const handleCopyText = async (text: string, label: string) => {
@@ -696,6 +699,8 @@ export const App: React.FC = () => {
           onSelectWorkspacePath={handleSelectWorkspacePath}
           onOpenArticle={loadArticle}
           onOpenInObsidian={handleOpenInObsidian}
+          onRevealInFinder={(targetPath) => handleOpenInObsidian(targetPath, true)}
+          onCopyPath={(targetPath) => handleCopyText(targetPath, '路径')}
           onUpgradeLegacy={handleUpgradeLegacy}
           onDeleteArticle={handleDeleteArticle}
           onOpenNewArticle={() => setNewArticleModalOpen(true)}

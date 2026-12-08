@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import type {
   AiJobRecord,
   ArticleSummary,
@@ -20,6 +20,8 @@ interface OverviewViewProps {
   onSelectWorkspacePath: (dirPath: string, createIfMissing: boolean) => Promise<void>;
   onOpenArticle: (articleId: string, stage?: '01' | '02' | '03' | '04' | '05' | '06') => Promise<void>;
   onOpenInObsidian: (targetPath: string) => Promise<void>;
+  onRevealInFinder: (targetPath: string) => Promise<void>;
+  onCopyPath: (targetPath: string) => Promise<void>;
   onUpgradeLegacy: (articleId: string) => Promise<void>;
   onDeleteArticle: (articleId: string) => Promise<void>;
   onOpenNewArticle: () => void;
@@ -115,6 +117,8 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
   onSelectWorkspacePath,
   onOpenArticle,
   onOpenInObsidian,
+  onRevealInFinder,
+  onCopyPath,
   onUpgradeLegacy,
   onDeleteArticle,
   onOpenNewArticle,
@@ -124,6 +128,28 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
   const [query, setQuery] = useState('');
   const [sortKey, setSortKey] = useState<OverviewSortKey>('updated');
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [openMenuArticleId, setOpenMenuArticleId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!openMenuArticleId) return;
+    const handlePointerDown = (event: MouseEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (!target?.closest('[data-open-menu-wrap="true"]')) {
+        setOpenMenuArticleId(null);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setOpenMenuArticleId(null);
+      }
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [openMenuArticleId]);
 
   const runningArticleIds = useMemo(() => {
     const set = new Set<string>();
@@ -396,8 +422,14 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             {filteredArticles.map((art) => {
               const isAiRunning = runningArticleIds.has(art.id);
               const isConfirmingDelete = confirmDeleteId === art.id;
+              const isMenuOpen = openMenuArticleId === art.id;
+              const targetFilePath = preferredOpenPath(art);
+              const copyTargetPath =
+                art.isLegacySingleFile && art.legacyFilePath
+                  ? art.legacyFilePath
+                  : art.folderPath;
               return (
-                <div key={art.id} className="article-row">
+                <div key={art.id} className={`article-row ${isMenuOpen ? 'menu-open' : ''}`}>
                   <div
                     className="article-main"
                     onClick={() =>
@@ -496,27 +528,63 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
 
                   <div className="article-metrics">
                     <div className="metric-words">{art.primaryWordCount.toLocaleString()} 字</div>
-                    <div className="metric-time">
-                      {art.readingMinutes > 0 ? `约 ${art.readingMinutes} 分钟` : '未正文'}
-                    </div>
                   </div>
 
                   <div className="article-actions">
-                    <button
-                      type="button"
-                      className="btn btn-sm"
-                      onClick={() => onOpenArticle(art.id)}
-                    >
-                      打开
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn-sm"
-                      onClick={() => onOpenInObsidian(preferredOpenPath(art))}
-                      title="在 Obsidian 中打开"
-                    >
-                      Obsidian
-                    </button>
+                    <div className="action-menu-wrap" data-open-menu-wrap="true">
+                      <button
+                        type="button"
+                        className="btn btn-sm action-menu-trigger"
+                        aria-haspopup="menu"
+                        aria-expanded={isMenuOpen}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setOpenMenuArticleId((cur) => (cur === art.id ? null : art.id));
+                        }}
+                      >
+                        打开 <span className="action-menu-caret">▾</span>
+                      </button>
+                      {isMenuOpen && (
+                        <div className="action-menu-popover" role="menu">
+                          <button
+                            type="button"
+                            className="action-menu-item"
+                            role="menuitem"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setOpenMenuArticleId(null);
+                              void onRevealInFinder(targetFilePath);
+                            }}
+                          >
+                            在 Finder 中打开
+                          </button>
+                          <button
+                            type="button"
+                            className="action-menu-item"
+                            role="menuitem"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setOpenMenuArticleId(null);
+                              void onOpenInObsidian(targetFilePath);
+                            }}
+                          >
+                            使用 Obsidian 打开
+                          </button>
+                          <button
+                            type="button"
+                            className="action-menu-item"
+                            role="menuitem"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setOpenMenuArticleId(null);
+                              void onCopyPath(copyTargetPath);
+                            }}
+                          >
+                            复制路径
+                          </button>
+                        </div>
+                      )}
+                    </div>
                     {art.isLegacySingleFile && (
                       <button
                         type="button"
