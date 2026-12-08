@@ -18,7 +18,7 @@ interface OverviewViewProps {
   busy: boolean;
   onPickNativeWorkspace: () => Promise<void>;
   onSelectWorkspacePath: (dirPath: string, createIfMissing: boolean) => Promise<void>;
-  onOpenArticle: (articleId: string, stage?: '01' | '02' | '03' | '04') => Promise<void>;
+  onOpenArticle: (articleId: string, stage?: '01' | '02' | '03' | '04' | '05' | '06') => Promise<void>;
   onOpenInObsidian: (targetPath: string) => Promise<void>;
   onUpgradeLegacy: (articleId: string) => Promise<void>;
   onDeleteArticle: (articleId: string) => Promise<void>;
@@ -28,21 +28,36 @@ interface OverviewViewProps {
 const STATUS_LABELS: Record<string, string> = {
   topic: '01 选题',
   draft: '02 初稿',
-  reviewing: '03 审阅中',
-  polished: '03 已润色',
+  reviewing: '03 审核中',
+  polished: '03 AI 审核稿',
+  final: '04 定稿',
   published: '已发布',
 };
 
 function matchesStageFilter(article: ArticleSummary, filter: OverviewStageFilter): boolean {
   if (filter === 'all') return true;
   if (filter === 'published') return article.status === 'published';
+  if (filter === 'outputs') return article.stages.outputsCount > 0;
   if (filter === 'derivatives') return article.stages.derivativesCount > 0;
-  if (filter === 'polished') return article.stages.polished && article.status !== 'published';
+  if (filter === 'final') return article.stages.final && article.status !== 'published';
+  if (filter === 'polished') {
+    return article.stages.polished && !article.stages.final && article.status !== 'published';
+  }
   if (filter === 'draft') {
-    return article.stages.draft && !article.stages.polished && article.status !== 'published';
+    return (
+      article.stages.draft &&
+      !article.stages.polished &&
+      !article.stages.final &&
+      article.status !== 'published'
+    );
   }
   if (filter === 'topic') {
-    return !article.stages.draft && !article.stages.polished && article.status !== 'published';
+    return (
+      !article.stages.draft &&
+      !article.stages.polished &&
+      !article.stages.final &&
+      article.status !== 'published'
+    );
   }
   return true;
 }
@@ -82,6 +97,7 @@ function preferredOpenPath(article: ArticleSummary): string {
   if (article.isLegacySingleFile && article.legacyFilePath) {
     return article.legacyFilePath;
   }
+  if (article.stages.final) return `${article.folderPath}/04-final.md`;
   if (article.stages.polished) return `${article.folderPath}/03-polished.md`;
   if (article.stages.draft) return `${article.folderPath}/02-draft.md`;
   return `${article.folderPath}/01-topic.md`;
@@ -263,9 +279,13 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             <span className="kpi-sub">近 30 天更新 {stats.articlesLast30Days} 篇文章</span>
           </div>
           <div className="kpi-card">
-            <span className="kpi-label">04 衍生稿</span>
-            <span className="kpi-value">{stats.totalDerivatives} 篇</span>
-            <span className="kpi-sub">{stats.stageCounts.derivatives} 篇文章已生成多版本</span>
+            <span className="kpi-label">05 衍生 / 06 平台</span>
+            <span className="kpi-value">
+              {stats.totalDerivatives} / {stats.totalOutputs}
+            </span>
+            <span className="kpi-sub">
+              {stats.stageCounts.derivatives} 篇有衍生 · {stats.stageCounts.outputs} 篇已出平台稿
+            </span>
           </div>
         </section>
 
@@ -297,8 +317,9 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
               <div>工作流分布：</div>
               <div>
                 01 选题 <strong>{stats.stageCounts.topic}</strong> · 02 初稿{' '}
-                <strong>{stats.stageCounts.draft}</strong> · 03 润色{' '}
-                <strong>{stats.stageCounts.polished}</strong> · 已发布{' '}
+                <strong>{stats.stageCounts.draft}</strong> · 03 AI 审核{' '}
+                <strong>{stats.stageCounts.polished}</strong> · 04 定稿{' '}
+                <strong>{stats.stageCounts.final}</strong> · 已发布{' '}
                 <strong>{stats.stageCounts.published}</strong>
               </div>
             </div>
@@ -313,8 +334,10 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                 ['all', '全部', stats.totalArticles],
                 ['topic', '01 选题', stats.stageCounts.topic],
                 ['draft', '02 初稿', stats.stageCounts.draft],
-                ['polished', '03 润色', stats.stageCounts.polished],
-                ['derivatives', '04 衍生', stats.stageCounts.derivatives],
+                ['polished', '03 审核', stats.stageCounts.polished],
+                ['final', '04 定稿', stats.stageCounts.final],
+                ['derivatives', '05 衍生', stats.stageCounts.derivatives],
+                ['outputs', '06 平台', stats.stageCounts.outputs],
                 ['published', '已发布', stats.stageCounts.published],
               ] as Array<[OverviewStageFilter, string, number]>
             ).map(([key, label, count]) => (
@@ -380,11 +403,13 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                     onClick={() =>
                       onOpenArticle(
                         art.id,
-                        art.stages.polished
-                          ? '03'
-                          : art.stages.draft
-                            ? '02'
-                            : '01',
+                        art.stages.final
+                          ? '04'
+                          : art.stages.polished
+                            ? '03'
+                            : art.stages.draft
+                              ? '02'
+                              : '01',
                       )
                     }
                   >
@@ -439,17 +464,33 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                       type="button"
                       className={`stage-dot ${art.stages.polished ? 'done' : art.stages.review ? 'active' : ''}`}
                       onClick={() => onOpenArticle(art.id, '03')}
-                      title={`03 润色 (${art.wordCounts.polished} 字)`}
+                      title={`03 AI 审核稿 (${art.wordCounts.polished} 字)`}
                     >
                       03
                     </button>
                     <button
                       type="button"
-                      className={`stage-dot ${art.stages.derivativesCount > 0 ? 'done' : ''}`}
+                      className={`stage-dot ${art.stages.final ? 'done' : ''}`}
                       onClick={() => onOpenArticle(art.id, '04')}
-                      title={`04 衍生稿 (${art.stages.derivativesCount} 篇)`}
+                      title={`04 定稿 (${art.wordCounts.final} 字)`}
                     >
-                      04{art.stages.derivativesCount > 0 ? `(${art.stages.derivativesCount})` : ''}
+                      04
+                    </button>
+                    <button
+                      type="button"
+                      className={`stage-dot ${art.stages.derivativesCount > 0 ? 'done' : ''}`}
+                      onClick={() => onOpenArticle(art.id, '05')}
+                      title={`05 衍生稿 (${art.stages.derivativesCount} 篇)`}
+                    >
+                      05{art.stages.derivativesCount > 0 ? `(${art.stages.derivativesCount})` : ''}
+                    </button>
+                    <button
+                      type="button"
+                      className={`stage-dot ${art.stages.outputsCount > 0 ? 'done' : ''}`}
+                      onClick={() => onOpenArticle(art.id, '06')}
+                      title={`06 平台发布 (${art.stages.outputsCount}/4)`}
+                    >
+                      06{art.stages.outputsCount > 0 ? `(${art.stages.outputsCount})` : ''}
                     </button>
                   </div>
 

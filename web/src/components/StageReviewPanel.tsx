@@ -28,6 +28,7 @@ interface StageReviewSidebarControlsProps {
   onJumpToAnnotation: (id: string) => void;
   onDeleteAnnotation: (id: string) => void;
   onStartRevision: (model: AiModelAlias) => Promise<void>;
+  onPromoteToFinal: (sourceVersion: number) => Promise<void>;
   onSendChatPrompt: (prompt: string) => Promise<void>;
   onCopyText: (text: string, label: string) => Promise<void>;
   onClearFallbackPrompt: () => void;
@@ -50,6 +51,7 @@ export const StageReviewSidebarControls: React.FC<StageReviewSidebarControlsProp
   onJumpToAnnotation,
   onDeleteAnnotation,
   onStartRevision,
+  onPromoteToFinal,
   onSendChatPrompt,
   onCopyText,
   onClearFallbackPrompt,
@@ -191,6 +193,17 @@ export const StageReviewSidebarControls: React.FC<StageReviewSidebarControlsProp
         <div style={{ fontSize: 11, color: 'var(--text-tertiary)', textAlign: 'center' }}>
           基于 {sourceLabel} → 生成 第 {nextVersionNumber} 版
         </div>
+
+        <button
+          type="button"
+          className="btn btn-sm"
+          style={{ width: '100%' }}
+          disabled={(!hasDraft && stage3.versions.length === 0) || Boolean(runningJob)}
+          onClick={() => void onPromoteToFinal(stage3.activeVersion)}
+          title="将当前版本内容设为 04 定稿"
+        >
+          设为 04 定稿 →
+        </button>
 
         {runningJob && (
           <div style={{ fontSize: 11.5, color: 'var(--text-info)', display: 'flex', gap: 6, alignItems: 'center' }}>

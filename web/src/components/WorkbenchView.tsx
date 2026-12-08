@@ -5,12 +5,17 @@ import type {
   AiModelAlias,
   ArticleDetail,
   ArticleMetadataPatch,
+  PlatformId,
   Stage3Annotation,
   Stage3State,
   StageId,
 } from '../types';
 import { MarkdownEditor } from './MarkdownEditor';
-import { StageDerivativesSidebarControls } from './StageDerivativesPanel';
+import {
+  type DerivativeSourceStage,
+  StageDerivativesSidebarControls,
+} from './StageDerivativesPanel';
+import { PLATFORM_DEFS, StageOutputsSidebarControls } from './StageOutputsPanel';
 import {
   type DraftSelectionAnchor,
   Stage3PreviewCanvas,
@@ -48,11 +53,13 @@ interface WorkbenchViewProps {
     annotations: Stage3Annotation[];
     model: AiModelAlias;
   }) => Promise<void>;
+  onPromoteToFinal: (articleId: string, sourceVersion: number) => Promise<void>;
+  onSyncMarkdownOutput: (articleId: string, sourceFile: string) => Promise<void>;
   onCreateDerivative: (params: {
     articleId: string;
     slug: string;
     runAiImmediately: boolean;
-    sourceStage: '03-polished.md' | '02-draft.md';
+    sourceStage: DerivativeSourceStage;
     instructions: string;
     model: AiModelAlias;
   }) => Promise<string | null>;
@@ -63,7 +70,8 @@ interface WorkbenchViewProps {
     articleId: string;
     action: AiActionType;
     targetFile?: string;
-    sourceStage?: '03-polished.md' | '02-draft.md';
+    platform?: PlatformId;
+    sourceFile?: string;
     instructions?: string;
     model: AiModelAlias;
   }) => Promise<void>;
@@ -91,6 +99,8 @@ export const WorkbenchView: React.FC<WorkbenchViewProps> = ({
   onSaveStage,
   onSaveStage3State,
   onRunStage3Revision,
+  onPromoteToFinal,
+  onSyncMarkdownOutput,
   onCreateDerivative,
   onDeleteDerivative,
   onUpgradeLegacy,
@@ -101,11 +111,20 @@ export const WorkbenchView: React.FC<WorkbenchViewProps> = ({
 }) => {
   const { article, files } = detail;
   const [stage, setStage] = useState<StageId>(initialStage);
+  const [selectedPlatform, setSelectedPlatform] = useState<PlatformId>('x');
 
   const derivativeFiles = useMemo(
-    () => files.filter((f) => f.file.startsWith('04-')),
+    () =>
+      files.filter(
+        (f) => f.file.startsWith('05-') || (f.file.startsWith('04-') && f.file !== '04-final.md'),
+      ),
     [files],
   );
+  const platformFiles = useMemo(
+    () => files.filter((f) => f.file.startsWith('06-')),
+    [files],
+  );
+
   const [selectedDerivativeFile, setSelectedDerivativeFile] = useState<string>(
     derivativeFiles[0]?.file ?? '',
   );
@@ -162,7 +181,6 @@ export const WorkbenchView: React.FC<WorkbenchViewProps> = ({
         if (isNewArticle || !feedbackDirtyRef.current) {
           return detail.stage3!;
         }
-        // Keep unsaved local general feedback edits while syncing versions/annotations
         return {
           ...detail.stage3!,
           generalFeedbackByVersion: {
@@ -394,6 +412,31 @@ export const WorkbenchView: React.FC<WorkbenchViewProps> = ({
     });
   };
 
+  const handlePromoteToFinal = async (sourceVer: number) => {
+    await flushAllDirty();
+    await onPromoteToFinal(article.id, sourceVer);
+    setStage('04');
+  };
+
+  const activePlatformDef =
+    PLATFORM_DEFS.find((p) => p.id === selectedPlatform) ?? PLATFORM_DEFS[0];
+
+  const stage6SourceOptions = useMemo(() => {
+    const candidates: Array<{ file: string; label: string }> = [
+      { file: '04-final.md', label: '04 定稿' },
+      { file: '03-polished.md', label: '03 AI 审核稿' },
+      ...derivativeFiles.map((d) => ({ file: d.file, label: d.label })),
+      { file: '02-draft.md', label: '02 初稿' },
+    ];
+    return candidates
+      .map((c) => {
+        const text = fileContent(c.file);
+        const wc = files.find((f) => f.file === c.file)?.wordCount ?? 0;
+        return { ...c, hasText: Boolean(text.trim()), wordCount: wc };
+      })
+      .filter((c) => c.hasText);
+  }, [derivativeFiles, fileContent, files]);
+
   const activeCanvasFile = useMemo(() => {
     if (article.isLegacySingleFile) {
       return stage === '02' ? '02-draft.md' : '';
@@ -401,18 +444,23 @@ export const WorkbenchView: React.FC<WorkbenchViewProps> = ({
     if (stage === '01') return '01-topic.md';
     if (stage === '02') return '02-draft.md';
     if (stage === '03') return '';
-    return selectedDerivativeFile;
-  }, [article.isLegacySingleFile, selectedDerivativeFile, stage]);
+    if (stage === '04') return '04-final.md';
+    if (stage === '05') return selectedDerivativeFile;
+    return activePlatformDef.file;
+  }, [activePlatformDef.file, article.isLegacySingleFile, selectedDerivativeFile, stage]);
 
   const activeCanvasContent = activeCanvasFile ? fileContent(activeCanvasFile) : '';
   const hasAnyDirty = Object.values(dirtyFiles).some(Boolean);
   const isStage3Preview = !article.isLegacySingleFile && stage === '03';
+  const hasFinalContent = Boolean(fileContent('04-final.md').trim());
+  const hasPolishedContent = Boolean(fileContent('03-polished.md').trim());
+  const hasDraftContent = Boolean(fileContent('02-draft.md').trim());
 
   return (
     <div className="workbench-shell">
       <div className="workbench-workspace">
         <aside className="workbench-sidebar" aria-label="写作流程与功能区">
-          {/* Upper Section: Navigation & 4 Steps */}
+          {/* Upper Section: Navigation & 6 Steps */}
           <div className="sidebar-section">
             <div className="sidebar-top-nav">
               <button type="button" className="btn btn-sm" onClick={() => void handleBack()}>
@@ -438,7 +486,7 @@ export const WorkbenchView: React.FC<WorkbenchViewProps> = ({
               >
                 <span className="step-tab-label">
                   <span className="step-num">01</span>
-                  <span>选题大纲</span>
+                  <span>选题</span>
                 </span>
                 <span className="step-meta">{article.wordCounts.topic} 字</span>
               </button>
@@ -450,7 +498,7 @@ export const WorkbenchView: React.FC<WorkbenchViewProps> = ({
               >
                 <span className="step-tab-label">
                   <span className="step-num">02</span>
-                  <span>人类初稿</span>
+                  <span>初稿</span>
                 </span>
                 <span className="step-meta">{article.wordCounts.draft} 字</span>
               </button>
@@ -462,10 +510,13 @@ export const WorkbenchView: React.FC<WorkbenchViewProps> = ({
               >
                 <span className="step-tab-label">
                   <span className="step-num">03</span>
-                  <span>AI 审阅润色</span>
+                  <span>AI 审核稿</span>
                 </span>
                 <span className="step-meta">
-                  {runningJob && runningJob.action !== 'generate_derivative' ? (
+                  {runningJob &&
+                  (runningJob.action === 'stage3_revise' ||
+                    runningJob.action.includes('review') ||
+                    runningJob.action.includes('polish')) ? (
                     <span className="spinner" />
                   ) : stage3Local.versions.length > 0 ? (
                     `v${stage3Local.versions.length}`
@@ -477,11 +528,23 @@ export const WorkbenchView: React.FC<WorkbenchViewProps> = ({
 
               <button
                 type="button"
-                className={`step-tab ${stage === '04' ? 'active' : ''} ${article.derivativeFiles.length > 0 ? 'done' : ''}`}
+                className={`step-tab ${stage === '04' ? 'active' : ''} ${article.stages.final ? 'done' : ''}`}
                 onClick={() => void handleSwitchStage('04')}
               >
                 <span className="step-tab-label">
                   <span className="step-num">04</span>
+                  <span>定稿</span>
+                </span>
+                <span className="step-meta">{article.wordCounts.final} 字</span>
+              </button>
+
+              <button
+                type="button"
+                className={`step-tab ${stage === '05' ? 'active' : ''} ${article.derivativeFiles.length > 0 ? 'done' : ''}`}
+                onClick={() => void handleSwitchStage('05')}
+              >
+                <span className="step-tab-label">
+                  <span className="step-num">05</span>
                   <span>衍生稿</span>
                 </span>
                 <span className="step-meta">
@@ -489,6 +552,24 @@ export const WorkbenchView: React.FC<WorkbenchViewProps> = ({
                     <span className="spinner" />
                   ) : (
                     `${article.derivativeFiles.length} 篇`
+                  )}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                className={`step-tab ${stage === '06' ? 'active' : ''} ${article.stages.outputsCount > 0 ? 'done' : ''}`}
+                onClick={() => void handleSwitchStage('06')}
+              >
+                <span className="step-tab-label">
+                  <span className="step-num">06</span>
+                  <span>平台发布</span>
+                </span>
+                <span className="step-meta">
+                  {runningJob && runningJob.action === 'generate_platform_output' ? (
+                    <span className="spinner" />
+                  ) : (
+                    `${article.stages.outputsCount}/4`
                   )}
                 </span>
               </button>
@@ -502,7 +583,7 @@ export const WorkbenchView: React.FC<WorkbenchViewProps> = ({
             {article.isLegacySingleFile && (
               <div className="sidebar-warning-box">
                 <div>
-                  当前为根目录单文件（{article.folderName}），升级后可使用完整四阶段流程。
+                  当前为根目录单文件（{article.folderName}），升级后可使用完整六阶段流程。
                 </div>
                 <button
                   type="button"
@@ -511,7 +592,7 @@ export const WorkbenchView: React.FC<WorkbenchViewProps> = ({
                   disabled={busy}
                   onClick={() => void onUpgradeLegacy(article.id)}
                 >
-                  一键升级为四阶段目录
+                  一键升级为多阶段目录
                 </button>
               </div>
             )}
@@ -534,14 +615,14 @@ export const WorkbenchView: React.FC<WorkbenchViewProps> = ({
                 style={{ width: '100%' }}
                 onClick={() => void handleSwitchStage('03')}
               >
-                进入 03 AI 审阅润色 →
+                进入 03 AI 审核稿 →
               </button>
             )}
 
             {isStage3Preview && (
               <StageReviewSidebarControls
                 stage3={stage3Local}
-                hasDraft={Boolean(fileContent('02-draft.md').trim())}
+                hasDraft={hasDraftContent}
                 defaultModel={defaultModel}
                 runningJob={runningJob}
                 canSendMessage={canSendMessage}
@@ -551,6 +632,7 @@ export const WorkbenchView: React.FC<WorkbenchViewProps> = ({
                 onJumpToAnnotation={handleJumpToAnnotation}
                 onDeleteAnnotation={handleDeleteAnnotation}
                 onStartRevision={handleStartStage3Revision}
+                onPromoteToFinal={handlePromoteToFinal}
                 onSendChatPrompt={onSendChatPrompt}
                 onCopyText={onCopyText}
                 onClearFallbackPrompt={onClearFallbackPrompt}
@@ -558,11 +640,63 @@ export const WorkbenchView: React.FC<WorkbenchViewProps> = ({
             )}
 
             {stage === '04' && !article.isLegacySingleFile && (
+              <div className="sidebar-panel-stack">
+                <div className="sidebar-section-title">04 定稿操作</div>
+                {(hasPolishedContent || stage3Local.versions.length > 0) && (
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    style={{ width: '100%' }}
+                    disabled={busy}
+                    onClick={() =>
+                      void onPromoteToFinal(
+                        article.id,
+                        activeStage3Version > 0
+                          ? activeStage3Version
+                          : stage3Local.versions[stage3Local.versions.length - 1]?.version ?? 1,
+                      )
+                    }
+                  >
+                    从 03 审核稿导入定稿
+                  </button>
+                )}
+                {!hasFinalContent && hasDraftContent && (
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    style={{ width: '100%' }}
+                    disabled={busy}
+                    onClick={() => void onPromoteToFinal(article.id, 0)}
+                  >
+                    从 02 初稿导入定稿
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  style={{ width: '100%' }}
+                  onClick={() => void handleSwitchStage('05')}
+                >
+                  进入 05 衍生稿 →
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  style={{ width: '100%' }}
+                  onClick={() => void handleSwitchStage('06')}
+                >
+                  进入 06 平台发布 →
+                </button>
+              </div>
+            )}
+
+            {stage === '05' && !article.isLegacySingleFile && (
               <StageDerivativesSidebarControls
                 derivativeFiles={derivativeFiles}
                 selectedFile={selectedDerivativeFile}
-                hasPolished={Boolean(fileContent('03-polished.md').trim())}
-                hasDraft={Boolean(fileContent('02-draft.md').trim())}
+                hasFinal={hasFinalContent}
+                hasPolished={hasPolishedContent}
+                hasDraft={hasDraftContent}
                 defaultModel={defaultModel}
                 runningJob={runningJob}
                 canSendMessage={canSendMessage}
@@ -597,7 +731,43 @@ export const WorkbenchView: React.FC<WorkbenchViewProps> = ({
                     articleId: article.id,
                     action: 'generate_derivative',
                     targetFile,
-                    sourceStage,
+                    sourceFile: sourceStage,
+                    instructions,
+                    model,
+                  });
+                }}
+                onGoStage6={() => void handleSwitchStage('06')}
+                onSendChatPrompt={onSendChatPrompt}
+                onCopyText={onCopyText}
+                onClearFallbackPrompt={onClearFallbackPrompt}
+              />
+            )}
+
+            {stage === '06' && !article.isLegacySingleFile && (
+              <StageOutputsSidebarControls
+                selectedPlatform={selectedPlatform}
+                platformFiles={platformFiles}
+                sourceOptions={stage6SourceOptions}
+                activePlatformContent={activeCanvasContent}
+                defaultModel={defaultModel}
+                runningJob={runningJob}
+                canSendMessage={canSendMessage}
+                lastFallbackPrompt={lastFallbackPrompt}
+                onSelectPlatform={(p) => {
+                  void flushAllDirty();
+                  setSelectedPlatform(p);
+                }}
+                onSyncMarkdownDirect={async (src) => {
+                  await flushAllDirty();
+                  await onSyncMarkdownOutput(article.id, src);
+                }}
+                onRunPlatformAi={async ({ platform, sourceFile, instructions, model }) => {
+                  await flushAllDirty();
+                  await onRunAi({
+                    articleId: article.id,
+                    action: 'generate_platform_output',
+                    platform,
+                    sourceFile,
                     instructions,
                     model,
                   });
@@ -616,7 +786,7 @@ export const WorkbenchView: React.FC<WorkbenchViewProps> = ({
             {article.isLegacySingleFile && stage !== '02' ? (
               <div className="stage-column">
                 <div className="pure-empty-note">
-                  该文章为根目录单文件，请点击左侧「一键升级为四阶段目录」以解锁此阶段。
+                  该文章为根目录单文件，请点击左侧「一键升级为多阶段目录」以解锁此阶段。
                 </div>
               </div>
             ) : isStage3Preview ? (
@@ -638,8 +808,17 @@ export const WorkbenchView: React.FC<WorkbenchViewProps> = ({
               />
             ) : (
               <div className="stage-column">
+                {stage === '06' && (
+                  <div className="stage6-badge-row">
+                    <span className="stage3-version-pill">
+                      06 · {activePlatformDef.label} ({activePlatformDef.desc})
+                    </span>
+                  </div>
+                )}
+
                 <input
                   className="pure-inline-title"
+                  style={stage === '06' ? { paddingTop: 10 } : undefined}
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
                   onBlur={commitTitleIfChanged}
@@ -654,9 +833,9 @@ export const WorkbenchView: React.FC<WorkbenchViewProps> = ({
                   aria-label="文章标题"
                 />
 
-                {stage === '04' && !selectedDerivativeFile ? (
+                {stage === '05' && !selectedDerivativeFile ? (
                   <div className="pure-empty-note">
-                    请在左侧「04 衍生版本」点击「+ 新建」，创建英文版或其它衍生稿后直接在此写作。
+                    请在左侧「05 衍生版本」点击「+ 新建」，创建英文版、摘要或其它衍生稿后直接在此写作。
                   </div>
                 ) : (
                   <MarkdownEditor
@@ -677,7 +856,11 @@ export const WorkbenchView: React.FC<WorkbenchViewProps> = ({
                         ? '在这里用纯 Markdown 记录选题灵感、核心论点与大纲...'
                         : stage === '02'
                           ? '开始写作你的人类完整初稿（02-draft.md）...'
-                          : `开始编辑 ${selectedDerivativeFile}...`
+                          : stage === '04'
+                            ? '这里保存文章的最终定稿（04-final.md），可从左侧「03 审核稿」直接导入或手动精修...'
+                            : stage === '05'
+                              ? `开始编辑 ${selectedDerivativeFile}...`
+                              : `这里显示「${activePlatformDef.label}」平台发布稿（${activePlatformDef.file}），点击左侧生成或直接微调...`
                     }
                   />
                 )}

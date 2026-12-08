@@ -1,5 +1,5 @@
 import { isRecord } from './storage.js';
-import type { AiActionType, ArticleDetail, LsEnv, Stage3Annotation } from './types.js';
+import type { AiActionType, ArticleDetail, LsEnv, PlatformId, Stage3Annotation } from './types.js';
 
 export interface DispatchResult {
   dispatched: boolean;
@@ -139,43 +139,48 @@ ${feedbackBlock}${annotationsBlock}${fallbackTask}### 执行约束（务必遵�
 4. 完成后调用 \`write_article_stage\`（参数 \`article_id: "${article.id}"\`, \`file: "${params.targetFile}"\`）保存完整的第 ${params.targetVersion} 版 Markdown 正文。`;
 }
 
-export function buildStage4Prompt(
+function resolveBestSourceFile(detail: ArticleDetail, preferred?: string): string {
+  if (preferred && getFileContent(detail, preferred).trim()) {
+    return preferred;
+  }
+  if (getFileContent(detail, '04-final.md').trim()) return '04-final.md';
+  if (getFileContent(detail, '03-polished.md').trim()) return '03-polished.md';
+  return '02-draft.md';
+}
+
+export function buildDerivativePrompt(
   detail: ArticleDetail,
   targetFile: string,
-  sourceStage: '03-polished.md' | '02-draft.md',
+  sourceStage?: string,
   instructions?: string,
 ): string {
   const { article } = detail;
   const topicPath = getFilePath(detail, '01-topic.md');
-  const resolvedSource =
-    sourceStage === '03-polished.md' && getFileContent(detail, '03-polished.md').trim()
-      ? '03-polished.md'
-      : '02-draft.md';
+  const resolvedSource = resolveBestSourceFile(detail, sourceStage);
   const sourcePath = getFilePath(detail, resolvedSource);
   const targetPath = getFilePath(detail, targetFile);
 
   let presetGuidance = '';
-  if (targetFile === '04-en.md') {
+  if (targetFile === '05-en.md' || targetFile === '04-en.md') {
     presetGuidance = `目标格式为【地道英文完整稿 (English Edition)】：
 - 不要逐字硬译，请以英文母语技术/专栏写作者的节奏与表达重写；
 - 保留原文技术准确度、核心观点与案例质感；
 - 适配英文读者的标题风格、段落过渡与 Markdown 排版。`;
-  } else if (targetFile === '04-x-thread.md') {
-    presetGuidance = `目标格式为【X / Twitter 长推文串 (Thread)】：
-- 提炼最吸引人的 Hook 作为首条推文；
-- 拆分为编号清晰的 6～12 条推文（1/N, 2/N ...），每条聚焦一个要点；
-- 结尾给出总结与互动引导。`;
-  } else if (targetFile === '04-newsletter.md' || targetFile === '04-wechat.md') {
-    presetGuidance = `目标格式为【长图文通讯 / 公众号推送版】：
-- 增加适合快速阅读的导语摘要、重点金句加粗与清晰小节提示；
-- 保持移动端阅读节奏。`;
+  } else if (targetFile === '05-summary.md') {
+    presetGuidance = `目标格式为【精华摘要与金句提炼】：
+- 提炼核心结论、3-5 个关键要点和可引用的金句；
+- 结构清晰，方便后续做导语、播客大纲或社交传播。`;
+  } else if (targetFile === '05-newsletter.md' || targetFile === '04-newsletter.md') {
+    presetGuidance = `目标格式为【邮件通讯 (Newsletter) 改写版】：
+- 增加贴近订阅者的开场导语与个人化口吻过渡；
+- 保持清晰小节与阅读节奏。`;
   } else {
-    presetGuidance = `目标文件为 \`${targetFile}\`，请根据文件名及下方具体要求生成高质量衍生稿。`;
+    presetGuidance = `目标文件为 \`${targetFile}\`，请根据文件名及下方具体要求生成高质量第 05 阶段衍生稿。`;
   }
 
   const extra = instructions?.trim() ? `\n### 具体要求\n${instructions.trim()}\n` : '';
 
-  return `你正在协助用户在 Article Studio 中为文章《${article.title}》（article_id: \`${article.id}\`）生成第 04 阶段衍生稿。
+  return `你正在协助用户在 Article Studio 中为文章《${article.title}》（article_id: \`${article.id}\`）生成第 05 阶段衍生稿。
 
 ### 文章文件位置
 - 01 选题背景：\`${topicPath}\`
@@ -187,8 +192,71 @@ ${presetGuidance}
 ${extra}
 ### 执行约束（务必遵守）
 1. 请先使用 \`article-studio\` MCP 工具 \`read_article_stage\`（或直接读取上述路径）读取 \`01-topic.md\` 和 \`${resolvedSource}\`。
-2. **严禁修改 \`02-draft.md\`**。
+2. **严禁修改 \`02-draft.md\` 与 \`04-final.md\`**。
 3. 使用 \`write_article_stage\`（\`article_id: "${article.id}"\`, \`file: "${targetFile}"\`）保存完整的 Markdown 衍生稿。`;
+}
+
+export function buildPlatformOutputPrompt(
+  detail: ArticleDetail,
+  platform: PlatformId,
+  sourceStage?: string,
+  instructions?: string,
+): string {
+  const { article } = detail;
+  const topicPath = getFilePath(detail, '01-topic.md');
+  const resolvedSource = resolveBestSourceFile(detail, sourceStage);
+  const sourcePath = getFilePath(detail, resolvedSource);
+
+  const platformMeta: Record<PlatformId, { file: string; label: string; guide: string }> = {
+    x: {
+      file: '06-x.md',
+      label: 'X (Twitter) 长推文串',
+      guide: `- 提炼最强 Hook 作为首条推文（1/N），吸引点击展开；
+- 拆分为编号清晰的 6～12 条推文（如 \`1/\`, \`2/\` ...），每条控制篇幅、信息密度高、语言犀利自然；
+- 保留原文核心洞见与真实案例，结尾给出收束与互动引导；
+- 使用干净的 Markdown 分隔每条推文，方便直接复制发布。`,
+    },
+    wechat: {
+      file: '06-wechat.md',
+      label: '微信公众号',
+      guide: `- 适合公众号手机长文阅读体验：补充简短抓人的开篇导语，段落简短（每段 2～4 句），重点金句适度加粗；
+- 优化小标题使其一眼看懂全文脉络；
+- 保留作者原始思考温度与案例，结尾加入自然的读者互动问题。`,
+    },
+    xiaohongshu: {
+      file: '06-xiaohongshu.md',
+      label: '小红书图文笔记',
+      guide: `- 在开头提供 3 个高点击率备选标题（控制在 20 字以内，有情绪/反差/干货感）；
+- 正文采用口语化短句与清晰的条目结构，适度克制使用少量符号分隔重点；
+- 控制整体篇幅适合图文卡片/小红书正文阅读，并在末尾附上 5～8 个相关 \`#标签\`。`,
+    },
+    markdown: {
+      file: '06-markdown.md',
+      label: 'Markdown 直出',
+      guide: `- 输出可直接发布到独立博客、GitHub、知乎或掘金的标准 GFM Markdown 成稿；
+- 不含 YAML frontmatter 与多余的编者说明，检查并规范标题层级、列表、代码块与引用格式；
+- 完整保留定稿正文内容与行文节奏。`,
+    },
+  };
+
+  const meta = platformMeta[platform];
+  const targetPath = getFilePath(detail, meta.file);
+  const extra = instructions?.trim() ? `\n### 额外要求\n${instructions.trim()}\n` : '';
+
+  return `你正在协助用户在 Article Studio 中为文章《${article.title}》（article_id: \`${article.id}\`）生成第 06 阶段【${meta.label}】平台发布内容。
+
+### 文章文件位置
+- 01 选题背景：\`${topicPath}\`
+- 参考源稿（${resolvedSource}）：\`${sourcePath}\`
+- 目标输出（${meta.label}）：\`${targetPath}\`
+
+### 平台适配规范
+${meta.guide}
+${extra}
+### 执行约束（务必遵守）
+1. 先通过 \`read_article_stage\` 读取 \`01-topic.md\` 和 \`${resolvedSource}\`。
+2. **严禁修改 \`02-draft.md\` 或 \`04-final.md\`**。
+3. 使用 \`write_article_stage\`（\`article_id: "${article.id}"\`, \`file: "${meta.file}"\`）保存可直接发布的最终内容。`;
 }
 
 export async function dispatchConversation(

@@ -17,6 +17,7 @@ import type {
   AiModelAlias,
   ArticleDetail,
   ArticleMetadataPatch,
+  PlatformId,
   Stage3Annotation,
   StageId,
   StudioOverviewPayload,
@@ -33,10 +34,19 @@ const EMPTY_OVERVIEW: StudioOverviewPayload = {
     totalWords: 0,
     totalAllStageWords: 0,
     totalDerivatives: 0,
+    totalOutputs: 0,
     wordsLast30Days: 0,
     articlesLast30Days: 0,
     totalReadingMinutes: 0,
-    stageCounts: { topic: 0, draft: 0, polished: 0, derivatives: 0, published: 0 },
+    stageCounts: {
+      topic: 0,
+      draft: 0,
+      polished: 0,
+      final: 0,
+      derivatives: 0,
+      outputs: 0,
+      published: 0,
+    },
     activityByDate: [],
   },
   articles: [],
@@ -113,7 +123,7 @@ export const App: React.FC = () => {
             setWorkbenchStage(stage);
           } else {
             const st = res.detail.article.stages;
-            setWorkbenchStage(st.polished ? '03' : st.draft ? '02' : '01');
+            setWorkbenchStage(st.final ? '04' : st.polished ? '03' : st.draft ? '02' : '01');
           }
         }
       } finally {
@@ -410,11 +420,44 @@ export const App: React.FC = () => {
     }
   };
 
+  const handlePromoteToFinal = async (articleId: string, sourceVersion: number) => {
+    setBusy(true);
+    try {
+      const res = await callTool<{ detail?: ArticleDetail }>('app_promote_to_final', {
+        article_id: articleId,
+        source_version: sourceVersion,
+      });
+      if (res?.detail) {
+        setActiveArticle(res.detail);
+        showBanner('success', '已设为 04 定稿（04-final.md）');
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleSyncMarkdownOutput = async (articleId: string, sourceFile: string) => {
+    setBusy(true);
+    try {
+      const res = await callTool<{ detail?: ArticleDetail }>('app_sync_markdown_output', {
+        article_id: articleId,
+        source_file: sourceFile,
+      });
+      if (res?.detail) {
+        setActiveArticle(res.detail);
+        showBanner('success', `已从 ${sourceFile} 同步到 06-markdown.md`);
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const handleRunAi = async (params: {
     articleId: string;
     action: AiActionType;
     targetFile?: string;
-    sourceStage?: '03-polished.md' | '02-draft.md';
+    platform?: PlatformId;
+    sourceFile?: string;
     instructions?: string;
     model: AiModelAlias;
   }) => {
@@ -431,7 +474,8 @@ export const App: React.FC = () => {
         article_id: params.articleId,
         action: params.action,
         ...(params.targetFile ? { target_file: params.targetFile } : {}),
-        ...(params.sourceStage ? { source_stage: params.sourceStage } : {}),
+        ...(params.platform ? { platform: params.platform } : {}),
+        ...(params.sourceFile ? { source_file: params.sourceFile } : {}),
         ...(params.instructions ? { instructions: params.instructions } : {}),
         model: params.model,
       });
@@ -456,7 +500,7 @@ export const App: React.FC = () => {
     articleId: string;
     slug: string;
     runAiImmediately: boolean;
-    sourceStage: '03-polished.md' | '02-draft.md';
+    sourceStage: '04-final.md' | '03-polished.md' | '02-draft.md';
     instructions: string;
     model: AiModelAlias;
   }): Promise<string | null> => {
@@ -476,7 +520,7 @@ export const App: React.FC = () => {
           articleId: params.articleId,
           action: 'generate_derivative',
           targetFile: res.file,
-          sourceStage: params.sourceStage,
+          sourceFile: params.sourceStage,
           instructions: params.instructions,
           model: params.model,
         });
@@ -628,6 +672,8 @@ export const App: React.FC = () => {
           onSaveStage={handleSaveStage}
           onSaveStage3State={handleSaveStage3State}
           onRunStage3Revision={handleRunStage3Revision}
+          onPromoteToFinal={handlePromoteToFinal}
+          onSyncMarkdownOutput={handleSyncMarkdownOutput}
           onCreateDerivative={handleCreateDerivative}
           onDeleteDerivative={handleDeleteDerivative}
           onUpgradeLegacy={handleUpgradeLegacy}

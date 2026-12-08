@@ -30,6 +30,7 @@ import type {
   DailyActivity,
   ObsidianVaultCandidate,
   OverviewStats,
+  PlatformId,
   Stage3Annotation,
   Stage3State,
   Stage3VersionMeta,
@@ -47,14 +48,33 @@ const IGNORED_NAMES = new Set([
 ]);
 
 const STAGE_LABELS: Record<string, string> = {
-  '01-topic.md': '01 选题与大纲',
-  '02-draft.md': '02 人类初稿',
+  '01-topic.md': '01 选题',
+  '02-draft.md': '02 初稿',
   '03-review.md': '03 AI 审阅意见',
-  '03-polished.md': '03 重组润色稿',
+  '03-polished.md': '03 AI 审核稿',
+  '04-final.md': '04 定稿',
+  '06-x.md': '06 X',
+  '06-wechat.md': '06 公众号',
+  '06-xiaohongshu.md': '06 小红书',
+  '06-markdown.md': '06 Markdown 直出',
 };
 
+export const PLATFORM_FILES: Record<PlatformId, string> = {
+  x: '06-x.md',
+  wechat: '06-wechat.md',
+  xiaohongshu: '06-xiaohongshu.md',
+  markdown: '06-markdown.md',
+};
+
+const ORDERED_PLATFORM_FILES = [
+  '06-x.md',
+  '06-wechat.md',
+  '06-xiaohongshu.md',
+  '06-markdown.md',
+] as const;
+
 const SAFE_ID_RE = /^(?:legacy:)?[^\0/\\]+$/;
-const DERIVATIVE_FILE_RE = /^04-[A-Za-z0-9._-]+\.md$/;
+const DERIVATIVE_FILE_RE = /^(?:05-[A-Za-z0-9._-]+|04-(?!final\.md$)[A-Za-z0-9._-]+)\.md$/;
 const STAGE3_VERSION_FILE_RE = /^03-polished-v(\d+)\.md$/;
 const STAGE3_META_FILENAME = '.stage3-meta.json';
 
@@ -72,6 +92,8 @@ export function isValidStageFileName(file: string): boolean {
     file === '02-draft.md' ||
     file === '03-review.md' ||
     file === '03-polished.md' ||
+    file === '04-final.md' ||
+    (ORDERED_PLATFORM_FILES as readonly string[]).includes(file) ||
     STAGE3_VERSION_FILE_RE.test(file)
   ) {
     return true;
@@ -80,7 +102,7 @@ export function isValidStageFileName(file: string): boolean {
 }
 
 export function sanitizeDerivativeSlug(rawSlug: string): string {
-  const withoutPrefix = rawSlug.trim().replace(/^04-/, '').replace(/\.md$/i, '');
+  const withoutPrefix = rawSlug.trim().replace(/^(?:04|05)-/, '').replace(/\.md$/i, '');
   const cleaned = withoutPrefix
     .toLowerCase()
     .replace(/[^a-z0-9._-]+/g, '-')
@@ -93,12 +115,12 @@ export function labelForStageFile(file: string): string {
   if (file in STAGE_LABELS) return STAGE_LABELS[file];
   const vMatch = file.match(STAGE3_VERSION_FILE_RE);
   if (vMatch) return `03 第 ${vMatch[1]} 版`;
-  if (file === '04-en.md') return '04 英文稿 (EN)';
-  if (file === '04-x-thread.md') return '04 X Thread';
-  if (file === '04-newsletter.md') return '04 Newsletter';
-  if (file === '04-wechat.md') return '04 公众号版本';
-  if (file.startsWith('04-')) {
-    return `04 ${file.slice(3, -3)}`;
+  if (file === '05-en.md' || file === '04-en.md') return '05 英文稿 (EN)';
+  if (file === '05-x-thread.md' || file === '04-x-thread.md') return '05 X Thread';
+  if (file === '05-newsletter.md' || file === '04-newsletter.md') return '05 Newsletter';
+  if (file === '05-summary.md') return '05 精华摘要';
+  if (file.startsWith('05-') || file.startsWith('04-')) {
+    return `05 ${file.slice(3, -3)}`;
   }
   return file;
 }
@@ -245,11 +267,12 @@ function safeReadText(filePath: string): { exists: boolean; content: string; mti
 
 function inferStatus(
   explicit: unknown,
-  stages: { draft: boolean; review: boolean; polished: boolean },
+  stages: { draft: boolean; review: boolean; polished: boolean; final: boolean },
 ): ArticleStatus {
   if (typeof explicit === 'string' && explicit.trim()) {
     return normalizeStatus(explicit, 'topic');
   }
+  if (stages.final) return 'final';
   if (stages.polished) return 'polished';
   if (stages.review) return 'reviewing';
   if (stages.draft) return 'draft';
@@ -271,6 +294,7 @@ function readFolderArticle(
   const draftInfo = safeReadText(join(folderPath, '02-draft.md'));
   const reviewInfo = safeReadText(join(folderPath, '03-review.md'));
   const polishedInfo = safeReadText(join(folderPath, '03-polished.md'));
+  const finalInfo = safeReadText(join(folderPath, '04-final.md'));
 
   const entries = readdirSync(folderPath, { withFileTypes: true });
   const derivativeNames = entries
@@ -278,21 +302,25 @@ function readFolderArticle(
     .map((e) => e.name)
     .sort((a, b) => a.localeCompare(b));
 
+  const platformNames: string[] = [];
+  let outputsWords = 0;
+
   let derivativesWords = 0;
   let maxMtime = Math.max(
     topicInfo.mtimeMs,
     draftInfo.mtimeMs,
     reviewInfo.mtimeMs,
     polishedInfo.mtimeMs,
+    finalInfo.mtimeMs,
   );
   let minBirth = Math.min(
-    ...[topicInfo, draftInfo, reviewInfo, polishedInfo]
+    ...[topicInfo, draftInfo, reviewInfo, polishedInfo, finalInfo]
       .filter((i) => i.exists && i.birthtimeMs > 0)
       .map((i) => i.birthtimeMs),
   );
 
   const activityDatesSet = new Set<string>();
-  for (const info of [topicInfo, draftInfo, reviewInfo, polishedInfo]) {
+  for (const info of [topicInfo, draftInfo, reviewInfo, polishedInfo, finalInfo]) {
     if (info.exists && info.mtimeMs > 0) {
       activityDatesSet.add(formatLocalDate(new Date(info.mtimeMs)));
     }
@@ -302,6 +330,17 @@ function readFolderArticle(
     const info = safeReadText(join(folderPath, derivName));
     if (info.exists) {
       derivativesWords += countWords(info.content).total;
+      if (info.mtimeMs > maxMtime) maxMtime = info.mtimeMs;
+      if (info.birthtimeMs > 0 && info.birthtimeMs < minBirth) minBirth = info.birthtimeMs;
+      activityDatesSet.add(formatLocalDate(new Date(info.mtimeMs)));
+    }
+  }
+
+  for (const platName of ORDERED_PLATFORM_FILES) {
+    const info = safeReadText(join(folderPath, platName));
+    if (info.exists && info.content.trim().length > 0) {
+      platformNames.push(platName);
+      outputsWords += countWords(info.content).total;
       if (info.mtimeMs > maxMtime) maxMtime = info.mtimeMs;
       if (info.birthtimeMs > 0 && info.birthtimeMs < minBirth) minBirth = info.birthtimeMs;
       activityDatesSet.add(formatLocalDate(new Date(info.mtimeMs)));
@@ -321,6 +360,7 @@ function readFolderArticle(
   const draftWc = countWords(draftInfo.content);
   const reviewWc = countWords(reviewInfo.content);
   const polishedWc = countWords(polishedInfo.content);
+  const finalWc = countWords(finalInfo.content);
 
   const stages = {
     topic:
@@ -332,36 +372,47 @@ function readFolderArticle(
     draft: draftInfo.exists && draftInfo.content.trim().length > 0,
     review: reviewInfo.exists && reviewInfo.content.trim().length > 0,
     polished: polishedInfo.exists && polishedInfo.content.trim().length > 0,
+    final: finalInfo.exists && finalInfo.content.trim().length > 0,
     derivativesCount: derivativeNames.length,
+    outputsCount: platformNames.length,
   };
 
   const primaryWordCount =
-    polishedWc.total > 0
-      ? polishedWc.total
-      : draftWc.total > 0
-        ? draftWc.total
-        : topicWc.total;
+    finalWc.total > 0
+      ? finalWc.total
+      : polishedWc.total > 0
+        ? polishedWc.total
+        : draftWc.total > 0
+          ? draftWc.total
+          : topicWc.total;
 
   const primaryReadingMinutes =
-    polishedWc.total > 0
-      ? polishedWc.readingMinutes
-      : draftWc.total > 0
-        ? draftWc.readingMinutes
-        : topicWc.readingMinutes;
+    finalWc.total > 0
+      ? finalWc.readingMinutes
+      : polishedWc.total > 0
+        ? polishedWc.readingMinutes
+        : draftWc.total > 0
+          ? draftWc.readingMinutes
+          : topicWc.readingMinutes;
 
   const totalAllStages =
-    topicWc.total + draftWc.total + reviewWc.total + polishedWc.total + derivativesWords;
+    topicWc.total +
+    draftWc.total +
+    reviewWc.total +
+    polishedWc.total +
+    finalWc.total +
+    derivativesWords +
+    outputsWords;
 
   const title =
     (typeof fm.title === 'string' && fm.title.trim()) ||
     extractBodyHeading(topicInfo.content) ||
+    extractBodyHeading(finalInfo.content) ||
     extractBodyHeading(polishedInfo.content) ||
     extractBodyHeading(draftInfo.content) ||
     stripDatePrefix(folderName);
 
   const fallbackCreated = toIsoTime(minBirth);
-  const fallbackUpdated = toIsoTime(maxMtime || minBirth);
-
   const createdAt = parseDateValue(fm.created, fallbackCreated);
   const fmUpdatedMs =
     typeof fm.updated === 'string' && !Number.isNaN(Date.parse(fm.updated))
@@ -397,12 +448,15 @@ function readFolderArticle(
         draft: draftWc.total,
         review: reviewWc.total,
         polished: polishedWc.total,
+        final: finalWc.total,
         derivatives: derivativesWords,
+        outputs: outputsWords,
         primary: primaryWordCount,
         totalAllStages,
       },
       stages,
       derivativeFiles: derivativeNames,
+      platformFiles: platformNames,
       isLegacySingleFile: false,
     },
     activityDates: Array.from(activityDatesSet),
@@ -433,7 +487,9 @@ function readLegacyArticle(
     draft: info.content.trim().length > 0,
     review: false,
     polished: false,
+    final: false,
     derivativesCount: 0,
+    outputsCount: 0,
   };
 
   return {
@@ -457,12 +513,15 @@ function readLegacyArticle(
         draft: wc.total,
         review: 0,
         polished: 0,
+        final: 0,
         derivatives: 0,
+        outputs: 0,
         primary: wc.total,
         totalAllStages: wc.total,
       },
       stages,
       derivativeFiles: [],
+      platformFiles: [],
       isLegacySingleFile: true,
       legacyFilePath: filePath,
     },
@@ -523,14 +582,23 @@ export function matchesStageFilter(
 ): boolean {
   if (!filter || filter === 'all') return true;
   if (filter === 'published') return article.status === 'published';
+  if (filter === 'outputs') return article.stages.outputsCount > 0;
   if (filter === 'derivatives') return article.stages.derivativesCount > 0;
+  if (filter === 'final') {
+    return article.stages.final && article.status !== 'published';
+  }
   if (filter === 'polished') {
-    return article.stages.polished && article.status !== 'published';
+    return (
+      article.stages.polished &&
+      !article.stages.final &&
+      article.status !== 'published'
+    );
   }
   if (filter === 'draft') {
     return (
       article.stages.draft &&
       !article.stages.polished &&
+      !article.stages.final &&
       article.status !== 'published'
     );
   }
@@ -538,6 +606,7 @@ export function matchesStageFilter(
     return (
       !article.stages.draft &&
       !article.stages.polished &&
+      !article.stages.final &&
       article.status !== 'published'
     );
   }
@@ -554,6 +623,7 @@ export function buildOverviewStats(
   let totalWords = 0;
   let totalAllStageWords = 0;
   let totalDerivatives = 0;
+  let totalOutputs = 0;
   let wordsLast30Days = 0;
   let articlesLast30Days = 0;
   let totalReadingMinutes = 0;
@@ -562,7 +632,9 @@ export function buildOverviewStats(
     topic: 0,
     draft: 0,
     polished: 0,
+    final: 0,
     derivatives: 0,
+    outputs: 0,
     published: 0,
   };
 
@@ -570,6 +642,7 @@ export function buildOverviewStats(
     totalWords += art.primaryWordCount;
     totalAllStageWords += art.totalWordCount;
     totalDerivatives += art.derivativeFiles.length;
+    totalOutputs += art.platformFiles.length;
     totalReadingMinutes += art.readingMinutes;
 
     const updatedMs = Date.parse(art.updatedAt);
@@ -581,7 +654,9 @@ export function buildOverviewStats(
     if (matchesStageFilter(art, 'topic')) stageCounts.topic += 1;
     if (matchesStageFilter(art, 'draft')) stageCounts.draft += 1;
     if (matchesStageFilter(art, 'polished')) stageCounts.polished += 1;
+    if (matchesStageFilter(art, 'final')) stageCounts.final += 1;
     if (matchesStageFilter(art, 'derivatives')) stageCounts.derivatives += 1;
+    if (matchesStageFilter(art, 'outputs')) stageCounts.outputs += 1;
     if (matchesStageFilter(art, 'published')) stageCounts.published += 1;
   }
 
@@ -604,6 +679,7 @@ export function buildOverviewStats(
     totalWords,
     totalAllStageWords,
     totalDerivatives,
+    totalOutputs,
     wordsLast30Days,
     articlesLast30Days,
     totalReadingMinutes,
@@ -889,7 +965,9 @@ export function getArticleDetail(
     '03-review.md',
     '03-polished.md',
     ...versionFiles,
+    '04-final.md',
     ...folderRes.summary.derivativeFiles,
+    ...ORDERED_PLATFORM_FILES,
   ];
 
   const files: StageFilePayload[] = stageFilesOrder.map((fileName) => {
@@ -1155,15 +1233,18 @@ export function saveStageFile(
     }
   }
 
-  // If status wasn't explicitly locked to published, advance status gently when saving 02 or 03
+  // If status wasn't explicitly locked to published, advance status gently when saving 02, 03, or 04
   if (!metadata?.status && existsSync(topicPath)) {
     const parsedTopic = parseFrontmatter(readFileSync(topicPath, 'utf8'));
     const curStatus = normalizeStatus(parsedTopic.data.status, 'topic');
     if (curStatus !== 'published') {
-      if (
+      if (file === '04-final.md' && content.trim().length > 0 && curStatus !== 'final') {
+        updateTopicFrontmatter(topicPath, { status: 'final' }, false);
+      } else if (
         (file === '03-polished.md' || Boolean(versionMatch)) &&
         content.trim().length > 0 &&
-        curStatus !== 'polished'
+        curStatus !== 'polished' &&
+        curStatus !== 'final'
       ) {
         updateTopicFrontmatter(topicPath, { status: 'polished' }, false);
       } else if (
@@ -1333,7 +1414,7 @@ export function createDerivativeFile(
   }
 
   const slug = sanitizeDerivativeSlug(rawSlug);
-  const fileName = `04-${slug}.md`;
+  const fileName = `05-${slug}.md`;
   const targetPath = assertInsideWorkspace(workspaceDir, join(loc.folderPath, fileName));
   if (existsSync(targetPath)) {
     throw new Error(`Derivative file already exists: ${fileName}`);
@@ -1351,6 +1432,64 @@ export function createDerivativeFile(
   };
 }
 
+export function promoteStage3ToFinal(
+  workspaceDir: string,
+  articleId: string,
+  sourceVersion: number,
+): ArticleDetail {
+  const loc = resolveArticleLocation(workspaceDir, articleId);
+  if (loc.isLegacy) {
+    throw new Error('Upgrade the legacy .md article to a staged folder before setting Stage 04 final.');
+  }
+
+  let sourceFile = '02-draft.md';
+  if (sourceVersion > 0) {
+    const state = loadStage3State(loc.folderPath);
+    const matched = state.versions.find((v) => v.version === sourceVersion);
+    sourceFile = matched?.file || `03-polished-v${sourceVersion}.md`;
+    if (!existsSync(join(loc.folderPath, sourceFile))) {
+      sourceFile = '03-polished.md';
+    }
+  }
+
+  const sourcePath = assertInsideWorkspace(workspaceDir, join(loc.folderPath, sourceFile));
+  if (!existsSync(sourcePath)) {
+    throw new Error(`Source file not found: ${sourceFile}`);
+  }
+  const content = readFileSync(sourcePath, 'utf8');
+  if (!content.trim()) {
+    throw new Error(`Source file ${sourceFile} is empty.`);
+  }
+
+  return saveStageFile(workspaceDir, articleId, '04-final.md', content);
+}
+
+export function syncMarkdownOutputDirect(
+  workspaceDir: string,
+  articleId: string,
+  sourceFile: string,
+): ArticleDetail {
+  if (!isValidStageFileName(sourceFile)) {
+    throw new Error(`Invalid source file name: ${sourceFile}`);
+  }
+  const loc = resolveArticleLocation(workspaceDir, articleId);
+  if (loc.isLegacy) {
+    throw new Error('Upgrade the legacy .md article to a staged folder before generating Stage 06 outputs.');
+  }
+
+  const sourcePath = assertInsideWorkspace(workspaceDir, join(loc.folderPath, sourceFile));
+  if (!existsSync(sourcePath)) {
+    throw new Error(`Source file not found: ${sourceFile}`);
+  }
+  const raw = readFileSync(sourcePath, 'utf8');
+  const cleanBody = parseFrontmatter(raw).body.replace(/^\r?\n+/, '');
+  if (!cleanBody.trim()) {
+    throw new Error(`Source file ${sourceFile} is empty.`);
+  }
+
+  return saveStageFile(workspaceDir, articleId, '06-markdown.md', cleanBody);
+}
+
 function moveToTrash(workspaceDir: string, sourcePath: string, label: string): string {
   const trashDir = assertInsideWorkspace(workspaceDir, join(workspaceDir, '.trash'));
   mkdirSync(trashDir, { recursive: true });
@@ -1366,11 +1505,11 @@ export function deleteDerivativeFile(
   file: string,
 ): ArticleDetail {
   if (!DERIVATIVE_FILE_RE.test(file)) {
-    throw new Error(`Only 04-*.md derivative files can be deleted individually (got ${file}).`);
+    throw new Error(`Only 05-*.md derivative files can be deleted individually (got ${file}).`);
   }
   const loc = resolveArticleLocation(workspaceDir, articleId);
   if (loc.isLegacy) {
-    throw new Error('Legacy articles do not contain 04-* derivative files.');
+    throw new Error('Legacy articles do not contain derivative files.');
   }
   const targetPath = assertInsideWorkspace(workspaceDir, join(loc.folderPath, file));
   if (!existsSync(targetPath)) {

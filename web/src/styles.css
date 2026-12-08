@@ -794,7 +794,7 @@ textarea {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 9px 10px;
+  padding: 7px 10px;
   border-radius: 8px;
   border: 1px solid var(--border-primary);
   background: var(--bg-primary);
@@ -1086,6 +1086,12 @@ mark.as-anno-mark.active {
 mark.as-anno-mark.pending {
   background: color-mix(in srgb, #3b82f6 22%, transparent);
   border-bottom-color: #3b82f6;
+}
+
+.stage6-badge-row {
+  padding: 28px 22px 0;
+  display: flex;
+  align-items: center;
 }
 
 .stage3-margin-col {
@@ -1631,7 +1637,13 @@ mark.as-anno-mark.pending {
   .stage3-preview-col {
     max-width: 100%;
   }
-  .stage3-margin-col {
+  .stage6-badge-row {
+  padding: 28px 22px 0;
+  display: flex;
+  align-items: center;
+}
+
+.stage3-margin-col {
     width: 100%;
     min-height: 0;
     display: flex;

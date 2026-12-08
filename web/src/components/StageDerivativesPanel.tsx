@@ -1,9 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import type { AiJobRecord, AiModelAlias, StageFilePayload } from '../types';
 
+export type DerivativeSourceStage = '04-final.md' | '03-polished.md' | '02-draft.md';
+
 interface StageDerivativesSidebarControlsProps {
   derivativeFiles: StageFilePayload[];
   selectedFile: string;
+  hasFinal: boolean;
   hasPolished: boolean;
   hasDraft: boolean;
   defaultModel: AiModelAlias;
@@ -14,32 +17,34 @@ interface StageDerivativesSidebarControlsProps {
   onCreateDerivative: (params: {
     slug: string;
     runAiImmediately: boolean;
-    sourceStage: '03-polished.md' | '02-draft.md';
+    sourceStage: DerivativeSourceStage;
     instructions: string;
     model: AiModelAlias;
   }) => Promise<string | null>;
   onDeleteDerivative: (file: string) => Promise<void>;
   onRunAiDerivative: (params: {
     targetFile: string;
-    sourceStage: '03-polished.md' | '02-draft.md';
+    sourceStage: DerivativeSourceStage;
     instructions: string;
     model: AiModelAlias;
   }) => Promise<void>;
+  onGoStage6: () => void;
   onSendChatPrompt: (prompt: string) => Promise<void>;
   onCopyText: (text: string, label: string) => Promise<void>;
   onClearFallbackPrompt: () => void;
 }
 
 const PRESET_SLUGS = [
-  { slug: 'en', label: '英文完整稿 (04-en.md)', hint: '地道自然的英文出版版本' },
-  { slug: 'x-thread', label: 'X / Twitter Thread (04-x-thread.md)', hint: '拆分为有 Hook 的推文串' },
-  { slug: 'newsletter', label: '公众号 / Newsletter (04-newsletter.md)', hint: '适配移动端速读排版与导语' },
-  { slug: 'custom', label: '自定义衍生稿', hint: '自定义文件名 04-<slug>.md' },
+  { slug: 'en', label: '英文完整稿 (05-en.md)', hint: '地道自然的英文出版版本' },
+  { slug: 'summary', label: '精华摘要 (05-summary.md)', hint: '提炼核心观点与金句' },
+  { slug: 'newsletter', label: 'Newsletter (05-newsletter.md)', hint: '适配订阅通讯导语与节奏' },
+  { slug: 'custom', label: '自定义衍生稿', hint: '自定义文件名 05-<slug>.md' },
 ];
 
 export const StageDerivativesSidebarControls: React.FC<StageDerivativesSidebarControlsProps> = ({
   derivativeFiles,
   selectedFile,
+  hasFinal,
   hasPolished,
   hasDraft,
   defaultModel,
@@ -50,6 +55,7 @@ export const StageDerivativesSidebarControls: React.FC<StageDerivativesSidebarCo
   onCreateDerivative,
   onDeleteDerivative,
   onRunAiDerivative,
+  onGoStage6,
   onSendChatPrompt,
   onCopyText,
   onClearFallbackPrompt,
@@ -57,8 +63,8 @@ export const StageDerivativesSidebarControls: React.FC<StageDerivativesSidebarCo
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [preset, setPreset] = useState('en');
   const [customSlug, setCustomSlug] = useState('');
-  const [sourceStage, setSourceStage] = useState<'03-polished.md' | '02-draft.md'>(
-    hasPolished ? '03-polished.md' : '02-draft.md',
+  const [sourceStage, setSourceStage] = useState<DerivativeSourceStage>(
+    hasFinal ? '04-final.md' : hasPolished ? '03-polished.md' : '02-draft.md',
   );
   const [instructions, setInstructions] = useState('');
   const [model, setModel] = useState<AiModelAlias>(defaultModel);
@@ -69,7 +75,7 @@ export const StageDerivativesSidebarControls: React.FC<StageDerivativesSidebarCo
   }, [selectedFile]);
 
   const activeFile = derivativeFiles.find((f) => f.file === selectedFile) ?? null;
-  const hasSource = hasPolished || hasDraft;
+  const hasSource = hasFinal || hasPolished || hasDraft;
 
   const handleCreateSubmit = async (runAiImmediately: boolean) => {
     const slug = preset === 'custom' ? customSlug.trim() || 'edition' : preset;
@@ -90,7 +96,7 @@ export const StageDerivativesSidebarControls: React.FC<StageDerivativesSidebarCo
     <div className="sidebar-panel-stack">
       <div className="field-group">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <span className="sidebar-section-title">04 衍生版本</span>
+          <span className="sidebar-section-title">05 衍生版本</span>
           <button
             type="button"
             className="btn btn-primary btn-sm"
@@ -102,7 +108,7 @@ export const StageDerivativesSidebarControls: React.FC<StageDerivativesSidebarCo
 
         {derivativeFiles.length === 0 ? (
           <div style={{ fontSize: 12, color: 'var(--text-tertiary)', padding: '2px 0' }}>
-            暂无衍生稿，点击「+ 新建」创建英文稿或其它版本。
+            暂无衍生稿，点击「+ 新建」创建英文稿、摘要或其它衍生版本。
           </div>
         ) : (
           <div className="sidebar-pill-stack">
@@ -130,13 +136,14 @@ export const StageDerivativesSidebarControls: React.FC<StageDerivativesSidebarCo
           <select
             className="select"
             value={sourceStage}
-            onChange={(e) =>
-              setSourceStage(e.target.value as '03-polished.md' | '02-draft.md')
-            }
+            onChange={(e) => setSourceStage(e.target.value as DerivativeSourceStage)}
             aria-label="参考源稿"
           >
+            <option value="04-final.md" disabled={!hasFinal}>
+              基于 04 定稿 {!hasFinal ? '(暂无)' : ''}
+            </option>
             <option value="03-polished.md" disabled={!hasPolished}>
-              基于 03 润色稿 {!hasPolished ? '(暂无)' : ''}
+              基于 03 AI 审核稿 {!hasPolished ? '(暂无)' : ''}
             </option>
             <option value="02-draft.md" disabled={!hasDraft}>
               基于 02 初稿 {!hasDraft ? '(暂无)' : ''}
@@ -211,7 +218,7 @@ export const StageDerivativesSidebarControls: React.FC<StageDerivativesSidebarCo
                 <button
                   type="button"
                   className="btn btn-sm"
-                  onClick={() => onCopyText(lastFallbackPrompt, 'Stage 04 Prompt')}
+                  onClick={() => onCopyText(lastFallbackPrompt, 'Stage 05 Prompt')}
                 >
                   复制 Prompt
                 </button>
@@ -262,11 +269,20 @@ export const StageDerivativesSidebarControls: React.FC<StageDerivativesSidebarCo
         </div>
       )}
 
+      <button
+        type="button"
+        className="btn btn-sm"
+        style={{ width: '100%' }}
+        onClick={onGoStage6}
+      >
+        进入 06 平台发布 →
+      </button>
+
       {showCreateModal && (
         <div className="modal-backdrop" onClick={() => setShowCreateModal(false)}>
           <div className="modal-card" onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
-              <h3 className="modal-title">04 新建衍生稿</h3>
+              <h3 className="modal-title">05 新建衍生稿</h3>
               <button
                 type="button"
                 className="btn btn-ghost btn-sm"
@@ -297,7 +313,7 @@ export const StageDerivativesSidebarControls: React.FC<StageDerivativesSidebarCo
             {preset === 'custom' && (
               <div className="field-group">
                 <label className="field-label" htmlFor="deriv-custom-slug">
-                  自定义文件名标识（将生成 04-&lt;slug&gt;.md）
+                  自定义文件名标识（将生成 05-&lt;slug&gt;.md）
                 </label>
                 <input
                   id="deriv-custom-slug"
@@ -317,12 +333,13 @@ export const StageDerivativesSidebarControls: React.FC<StageDerivativesSidebarCo
                 id="deriv-source"
                 className="select"
                 value={sourceStage}
-                onChange={(e) =>
-                  setSourceStage(e.target.value as '03-polished.md' | '02-draft.md')
-                }
+                onChange={(e) => setSourceStage(e.target.value as DerivativeSourceStage)}
               >
+                <option value="04-final.md" disabled={!hasFinal}>
+                  04-final.md (定稿) {!hasFinal ? '- 暂无内容' : ''}
+                </option>
                 <option value="03-polished.md" disabled={!hasPolished}>
-                  03-polished.md (AI 润色稿) {!hasPolished ? '- 暂无内容' : ''}
+                  03-polished.md (AI 审核稿) {!hasPolished ? '- 暂无内容' : ''}
                 </option>
                 <option value="02-draft.md" disabled={!hasDraft}>
                   02-draft.md (人类初稿) {!hasDraft ? '- 暂无内容' : ''}

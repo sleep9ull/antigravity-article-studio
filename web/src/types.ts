@@ -1,6 +1,8 @@
-export type ArticleStatus = 'topic' | 'draft' | 'reviewing' | 'polished' | 'published';
+export type ArticleStatus = 'topic' | 'draft' | 'reviewing' | 'polished' | 'final' | 'published';
 
-export type StageId = '01' | '02' | '03' | '04';
+export type StageId = '01' | '02' | '03' | '04' | '05' | '06';
+
+export type PlatformId = 'x' | 'wechat' | 'xiaohongshu' | 'markdown';
 
 export type AiModelAlias = 'pro' | 'flash' | 'flash_lite';
 
@@ -10,7 +12,8 @@ export type AiActionType =
   | 'polish_light'
   | 'custom_stage3'
   | 'stage3_revise'
-  | 'generate_derivative';
+  | 'generate_derivative'
+  | 'generate_platform_output';
 
 export interface AiJobRecord {
   conversationId: string;
@@ -30,7 +33,9 @@ export interface StageProgress {
   draft: boolean;
   review: boolean;
   polished: boolean;
+  final: boolean;
   derivativesCount: number;
+  outputsCount: number;
 }
 
 export interface WordBreakdown {
@@ -38,7 +43,9 @@ export interface WordBreakdown {
   draft: number;
   review: number;
   polished: number;
+  final: number;
   derivatives: number;
+  outputs: number;
   primary: number;
   totalAllStages: number;
 }
@@ -61,6 +68,7 @@ export interface ArticleSummary {
   wordCounts: WordBreakdown;
   stages: StageProgress;
   derivativeFiles: string[];
+  platformFiles: string[];
   isLegacySingleFile: boolean;
   legacyFilePath?: string;
 }
@@ -136,6 +144,7 @@ export interface OverviewStats {
   totalWords: number;
   totalAllStageWords: number;
   totalDerivatives: number;
+  totalOutputs: number;
   wordsLast30Days: number;
   articlesLast30Days: number;
   totalReadingMinutes: number;
@@ -143,7 +152,9 @@ export interface OverviewStats {
     topic: number;
     draft: number;
     polished: number;
+    final: number;
     derivatives: number;
+    outputs: number;
     published: number;
   };
   activityByDate: DailyActivity[];
@@ -173,6 +184,14 @@ export interface ArticleMetadataPatch {
   summary?: string;
 }
 
-export type OverviewStageFilter = 'all' | 'topic' | 'draft' | 'polished' | 'derivatives' | 'published';
+export type OverviewStageFilter =
+  | 'all'
+  | 'topic'
+  | 'draft'
+  | 'polished'
+  | 'final'
+  | 'derivatives'
+  | 'outputs'
+  | 'published';
 
 export type OverviewSortKey = 'updated' | 'created' | 'words' | 'title';

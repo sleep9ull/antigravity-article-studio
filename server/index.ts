@@ -8,9 +8,10 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 import {
+  buildDerivativePrompt,
+  buildPlatformOutputPrompt,
   buildStage3Prompt,
   buildStage3RevisionPrompt,
-  buildStage4Prompt,
   dispatchConversation,
   pollConversation,
 } from './antigravity.js';
@@ -25,11 +26,14 @@ import {
   matchesStageFilter,
   openInObsidian,
   pickWorkspaceDirMac,
+  PLATFORM_FILES,
   prepareStage3Revision,
+  promoteStage3ToFinal,
   readStageFile,
   saveStage3Feedback,
   saveStageFile,
   scanWorkspace,
+  syncMarkdownOutputDirect,
   upgradeLegacyArticle,
 } from './obsidian.js';
 import {
@@ -44,6 +48,7 @@ import {
 import type {
   AiActionType,
   AiJobRecord,
+  PlatformId,
   StageId,
   StudioOverviewPayload,
 } from './types.js';
@@ -169,14 +174,16 @@ function formatOverviewText(payload: StudioOverviewPayload): string {
   }
   const { stats, articles } = payload;
   const lines = [
-    `Article Studio (${payload.workspaceDir}) — ${stats.totalArticles} article(s), ${stats.totalWords} words total (~${stats.totalReadingMinutes} min read), ${stats.totalDerivatives} derivative(s).`,
+    `Article Studio (${payload.workspaceDir}) — ${stats.totalArticles} article(s), ${stats.totalWords} words total (~${stats.totalReadingMinutes} min read), ${stats.totalDerivatives} derivative(s), ${stats.totalOutputs} output(s).`,
   ];
   for (const a of articles.slice(0, 15)) {
     const flags = [
       a.stages.topic ? '01' : '--',
       a.stages.draft ? '02' : '--',
       a.stages.polished ? '03' : '--',
-      a.stages.derivativesCount > 0 ? `04(${a.stages.derivativesCount})` : '--',
+      a.stages.final ? '04' : '--',
+      a.stages.derivativesCount > 0 ? `05(${a.stages.derivativesCount})` : '--',
+      a.stages.outputsCount > 0 ? `06(${a.stages.outputsCount})` : '--',
     ].join('/');
     lines.push(
       `- [${a.id}] ${a.title} | ${a.primaryWordCount} words | ${a.status} | stages: ${flags} | updated: ${a.updatedAt}`,
@@ -251,9 +258,11 @@ server.registerTool(
         .optional()
         .describe('Optional article ID (folder name) to open directly in the workbench.'),
       stage: z
-        .enum(['01', '02', '03', '04'])
+        .enum(['01', '02', '03', '04', '05', '06'])
         .optional()
-        .describe('Optional initial stage tab (01 topic, 02 draft, 03 review/polish, 04 derivatives).'),
+        .describe(
+          'Optional initial stage tab (01 topic, 02 draft, 03 AI review, 04 final, 05 derivatives, 06 platform outputs).',
+        ),
       view: z
         .enum(['overview', 'workbench'])
         .optional()
@@ -294,7 +303,7 @@ server.registerTool(
     description: 'List articles in the configured Obsidian Article Studio folder with word counts and stage status.',
     inputSchema: {
       stage: z
-        .enum(['all', 'topic', 'draft', 'polished', 'derivatives', 'published'])
+        .enum(['all', 'topic', 'draft', 'polished', 'final', 'derivatives', 'outputs', 'published'])
         .optional()
         .describe('Optional stage filter.'),
       query: z
@@ -565,7 +574,9 @@ server.registerTool(
       metadata: z
         .object({
           title: z.string().optional(),
-          status: z.enum(['topic', 'draft', 'reviewing', 'polished', 'published']).optional(),
+          status: z
+            .enum(['topic', 'draft', 'reviewing', 'polished', 'final', 'published'])
+            .optional(),
           tags: z.array(z.string()).optional(),
           angle: z.string().optional(),
           audience: z.string().optional(),
@@ -708,10 +719,55 @@ server.registerTool(
 );
 
 server.registerTool(
+  'app_promote_to_final',
+  {
+    title: 'App Promote To Final',
+    description: 'Internal UI tool: copy a Stage 03 version (or Stage 02 draft) into 04-final.md.',
+    inputSchema: {
+      article_id: z.string(),
+      source_version: z.number(),
+    },
+    _meta: APP_ONLY_META,
+  },
+  async (args) => {
+    try {
+      const workspaceDir = requireWorkspaceDir(dataDir);
+      const detail = promoteStage3ToFinal(workspaceDir, args.article_id, args.source_version);
+      return okResult('Promoted to 04-final.md.', { detail });
+    } catch (err) {
+      return errResult(err instanceof Error ? err.message : String(err));
+    }
+  },
+);
+
+server.registerTool(
+  'app_sync_markdown_output',
+  {
+    title: 'App Sync Markdown Output',
+    description: 'Internal UI tool: copy clean Markdown directly from a source stage into 06-markdown.md.',
+    inputSchema: {
+      article_id: z.string(),
+      source_file: z.string(),
+    },
+    _meta: APP_ONLY_META,
+  },
+  async (args) => {
+    try {
+      const workspaceDir = requireWorkspaceDir(dataDir);
+      const detail = syncMarkdownOutputDirect(workspaceDir, args.article_id, args.source_file);
+      return okResult(`Synced ${args.source_file} to 06-markdown.md.`, { detail });
+    } catch (err) {
+      return errResult(err instanceof Error ? err.message : String(err));
+    }
+  },
+);
+
+server.registerTool(
   'app_run_ai_action',
   {
     title: 'App Run AI Action',
-    description: 'Internal UI tool: launch an Antigravity Agent conversation to review, polish, or generate derivatives.',
+    description:
+      'Internal UI tool: launch an Antigravity Agent conversation to review, polish, generate Stage 05 derivatives, or generate Stage 06 platform outputs.',
     inputSchema: {
       article_id: z.string(),
       action: z.enum([
@@ -720,9 +776,12 @@ server.registerTool(
         'polish_light',
         'custom_stage3',
         'generate_derivative',
+        'generate_platform_output',
       ]),
       target_file: z.string().optional(),
-      source_stage: z.enum(['03-polished.md', '02-draft.md']).optional(),
+      platform: z.enum(['x', 'wechat', 'xiaohongshu', 'markdown']).optional(),
+      source_file: z.string().optional(),
+      source_stage: z.enum(['04-final.md', '03-polished.md', '02-draft.md']).optional(),
       instructions: z.string().optional(),
       model: z.enum(['pro', 'flash', 'flash_lite']).optional(),
     },
@@ -738,17 +797,17 @@ server.registerTool(
 
       let targetFile = args.target_file?.trim() || '03-polished.md';
       let prompt = '';
+      const resolvedSource = args.source_file?.trim() || args.source_stage;
 
-      if (action === 'generate_derivative') {
-        if (!/^04-[A-Za-z0-9._-]+\.md$/.test(targetFile)) {
-          targetFile = '04-en.md';
+      if (action === 'generate_platform_output') {
+        const platform = (args.platform ?? 'markdown') as PlatformId;
+        targetFile = PLATFORM_FILES[platform];
+        prompt = buildPlatformOutputPrompt(detail, platform, resolvedSource, args.instructions);
+      } else if (action === 'generate_derivative') {
+        if (!/^(?:05|04)-[A-Za-z0-9._-]+\.md$/.test(targetFile) || targetFile === '04-final.md') {
+          targetFile = '05-en.md';
         }
-        prompt = buildStage4Prompt(
-          detail,
-          targetFile,
-          args.source_stage ?? '03-polished.md',
-          args.instructions,
-        );
+        prompt = buildDerivativePrompt(detail, targetFile, resolvedSource, args.instructions);
       } else {
         targetFile = action === 'review_only' ? '03-review.md' : '03-polished.md';
         prompt = buildStage3Prompt(detail, action, args.instructions);
@@ -756,7 +815,7 @@ server.registerTool(
 
       const lsEnv = readLsEnv(dataDir);
       const convTitle =
-        action === 'generate_derivative'
+        action === 'generate_derivative' || action === 'generate_platform_output'
           ? `Article Studio: ${detail.article.title} -> ${targetFile}`
           : `Article Studio: ${detail.article.title} (Stage 03)`;
 

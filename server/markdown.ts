@@ -18,6 +18,7 @@ const VALID_STATUSES = new Set<ArticleStatus>([
   'draft',
   'reviewing',
   'polished',
+  'final',
   'published',
 ]);
 

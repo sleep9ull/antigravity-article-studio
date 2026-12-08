@@ -20,10 +20,12 @@ import {
   deleteDerivativeFile,
   getArticleDetail,
   prepareStage3Revision,
+  promoteStage3ToFinal,
   readStageFile,
   saveStage3Feedback,
   saveStageFile,
   scanWorkspace,
+  syncMarkdownOutputDirect,
   upgradeLegacyArticle,
 } from '../server/obsidian.js';
 
@@ -112,12 +114,12 @@ test('obsidian workspace CRUD, legacy upgrade, trash delete, and path traversal 
     'en',
     '# English Edition\n\nThis is the English adaptation.',
   );
-  assert.equal(derivFile, '04-en.md');
+  assert.equal(derivFile, '05-en.md');
 
   let refreshed = getArticleDetail(workspace, created.article.id);
-  assert.deepEqual(refreshed.article.derivativeFiles, ['04-en.md']);
+  assert.deepEqual(refreshed.article.derivativeFiles, ['05-en.md']);
 
-  deleteDerivativeFile(workspace, created.article.id, '04-en.md');
+  deleteDerivativeFile(workspace, created.article.id, '05-en.md');
   refreshed = getArticleDetail(workspace, created.article.id);
   assert.deepEqual(refreshed.article.derivativeFiles, []);
 
@@ -239,7 +241,7 @@ test('MCP stdio E2E: resource, entrypoints, tool calls, and 02-draft protection'
     });
     assert.equal(overwriteBlocked.isError, true);
 
-    // 5. Write 03-polished.md and 04-en.md, verify overview
+    // 5. Write 03-polished.md and 05-en.md, verify overview
     const writePolished = await client.callTool({
       name: 'write_article_stage',
       arguments: {
@@ -254,7 +256,7 @@ test('MCP stdio E2E: resource, entrypoints, tool calls, and 02-draft protection'
       name: 'write_article_stage',
       arguments: {
         article_id: articleId,
-        file: '04-en.md',
+        file: '05-en.md',
         content: 'English derivative edition.',
       },
     });
@@ -352,6 +354,68 @@ test('MCP stdio E2E: resource, entrypoints, tool calls, and 02-draft protection'
     assert.equal(detailSc.stage3?.activeVersion, 2);
     assert.equal(detailSc.stage3?.versions.length, 2);
     assert.equal(detailSc.stage3?.versions[1].parentVersion, 1);
+
+    // 7. Stage 04 promote -> 04-final.md, Stage 06 Markdown direct sync & platform output prompts
+    const promoteRes = await client.callTool({
+      name: 'app_promote_to_final',
+      arguments: { article_id: articleId, source_version: 2 },
+    });
+    assert.notEqual(promoteRes.isError, true);
+    const promoteDetail = (
+      promoteRes.structuredContent as {
+        detail: {
+          article: { stages: { final: boolean } };
+          files: Array<{ file: string; content: string }>;
+        };
+      }
+    ).detail;
+    assert.equal(promoteDetail.article.stages.final, true);
+    assert.ok(
+      promoteDetail.files
+        .find((f) => f.file === '04-final.md')
+        ?.content.includes('Polished v2'),
+    );
+
+    const syncMdRes = await client.callTool({
+      name: 'app_sync_markdown_output',
+      arguments: { article_id: articleId, source_file: '04-final.md' },
+    });
+    assert.notEqual(syncMdRes.isError, true);
+    const syncDetail = (
+      syncMdRes.structuredContent as {
+        detail: {
+          article: { stages: { outputsCount: number }; platformFiles: string[] };
+          files: Array<{ file: string; content: string }>;
+        };
+      }
+    ).detail;
+    assert.equal(syncDetail.article.stages.outputsCount, 1);
+    assert.ok(syncDetail.article.platformFiles.includes('06-markdown.md'));
+    const mdOut = syncDetail.files.find((f) => f.file === '06-markdown.md')?.content ?? '';
+    assert.ok(mdOut.includes('Polished v2'));
+    assert.ok(!mdOut.startsWith('---'));
+
+    const platformChecks: Array<[string, string]> = [
+      ['x', '06-x.md'],
+      ['wechat', '06-wechat.md'],
+      ['xiaohongshu', '06-xiaohongshu.md'],
+      ['markdown', '06-markdown.md'],
+    ];
+    for (const [platform, expectedFile] of platformChecks) {
+      const outRes = await client.callTool({
+        name: 'app_run_ai_action',
+        arguments: {
+          article_id: articleId,
+          action: 'generate_platform_output',
+          platform,
+          source_file: '04-final.md',
+        },
+      });
+      assert.notEqual(outRes.isError, true);
+      const outSc = outRes.structuredContent as { prompt?: string };
+      assert.ok(outSc.prompt?.includes(expectedFile));
+      assert.ok(outSc.prompt?.includes('04-final.md'));
+    }
   } finally {
     await client.close();
   }
@@ -447,4 +511,58 @@ test('Stage 03 versioning: v1 bootstrap, annotations persistence, and branching 
   // v1 annotations and v2 file remain completely intact
   assert.equal(afterV3.stage3?.annotationsByVersion['1']?.length, 1);
   assert.ok(readStageFile(workspace, id, '03-polished-v2.md').content.includes('# 第二版'));
+});
+
+test('Stage 04-06: promoteStage3ToFinal, legacy 04-* vs 05-* derivatives, and syncMarkdownOutputDirect', () => {
+  const workspace = makeTempDir('as-stage456-');
+  const created = createArticle(workspace, { title: '六阶段工作流测试' });
+  const id = created.article.id;
+
+  saveStageFile(workspace, id, '02-draft.md', '初稿内容。');
+  saveStageFile(workspace, id, '03-polished.md', '# 第一版\n\n第一版正文。');
+  prepareStage3Revision(workspace, id, {
+    sourceVersion: 1,
+    generalFeedback: '精简开篇',
+    annotations: [],
+  });
+  saveStageFile(workspace, id, '03-polished-v2.md', '# 第二版定稿候选\n\n第二版正文更聚焦。');
+
+  const promoted = promoteStage3ToFinal(workspace, id, 2);
+  assert.equal(promoted.article.stages.final, true);
+  assert.equal(promoted.article.status, 'final');
+  assert.ok(readStageFile(workspace, id, '04-final.md').content.includes('第二版正文更聚焦'));
+
+  // Legacy 04-custom.md and new 05-summary.md both count as Stage 05 derivatives; 04-final.md does not
+  saveStageFile(workspace, id, '04-custom.md', '# 历史兼容衍生稿\n\n旧命名目录文件。');
+  const { file: sumFile } = createDerivativeFile(workspace, id, 'summary', '# 核心摘要\n\n新命名衍生稿。');
+  assert.equal(sumFile, '05-summary.md');
+
+  const refreshed = getArticleDetail(workspace, id);
+  assert.equal(refreshed.article.stages.derivativesCount, 2);
+  assert.ok(refreshed.article.derivativeFiles.includes('04-custom.md'));
+  assert.ok(refreshed.article.derivativeFiles.includes('05-summary.md'));
+  assert.ok(!refreshed.article.derivativeFiles.includes('04-final.md'));
+
+  // Direct sync from 04-final.md (even if frontmatter is present in source) -> clean 06-markdown.md
+  saveStageFile(
+    workspace,
+    id,
+    '04-final.md',
+    '---\ntitle: 测试头\n---\n\n# 最终定稿\n\n发布级纯正文。',
+  );
+  const synced = syncMarkdownOutputDirect(workspace, id, '04-final.md');
+  assert.equal(synced.article.stages.outputsCount, 1);
+  assert.deepEqual(synced.article.platformFiles, ['06-markdown.md']);
+
+  const mdContent = readStageFile(workspace, id, '06-markdown.md').content;
+  assert.equal(mdContent.trim(), '# 最终定稿\n\n发布级纯正文。');
+  assert.ok(!mdContent.startsWith('---'));
+
+  const scan = scanWorkspace(workspace);
+  const stats = buildOverviewStats(scan.articles, scan.activityMap);
+  assert.equal(stats.stageCounts.final, 1);
+  assert.equal(stats.stageCounts.derivatives, 1);
+  assert.equal(stats.stageCounts.outputs, 1);
+  assert.equal(stats.totalDerivatives, 2);
+  assert.equal(stats.totalOutputs, 1);
 });

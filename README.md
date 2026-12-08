@@ -1,24 +1,23 @@
 # Article Studio
 
-**Article Studio** is an Antigravity MCP App plugin that turns a chosen Obsidian folder into a structured, Markdown-first editorial writing workbench.
-
-It appears in Antigravity's left sidebar (Plugins area) and the side panel (`+` menu), supporting a complete 4-stage writing workflow:
+**Article Studio** is an Antigravity MCP App plugin that turns a chosen Obsidian folder into a distraction-free, Markdown-first 6-stage editorial and multi-platform publishing workbench.
 
 ```text
-01 选题与大纲 (01-topic.md)
-   └─▶ 02 人类完整初稿 (02-draft.md, protected from accidental AI overwrite)
-          └─▶ 03 AI 审阅 / 重组 / 润色 (03-review.md + 03-polished.md + Diff)
-                 └─▶ 04 多版本衍生稿 (04-en.md, 04-x-thread.md, 04-*.md)
+01 选题 (01-topic.md)
+   └─▶ 02 初稿 (02-draft.md, human-written, protected from overwrite)
+          └─▶ 03 AI 审核稿 (03-polished-v*.md + margin annotations + branching versions)
+                 └─▶ 04 定稿 (04-final.md)
+                        ├─▶ 05 衍生稿 (05-en.md, 05-summary.md, 05-newsletter.md, 05-*.md)
+                        └─▶ 06 平台发布 (06-x.md, 06-wechat.md, 06-xiaohongshu.md, 06-markdown.md)
 ```
 
 ## Features
 
-- **Editorial Overview Dashboard**: Total articles, primary & all-stage word counts (CJK + English), estimated reading time, 30-day output, 12-week writing activity heatmap, stage funnel filters, and instant search/sorting.
-- **Obsidian Vault Integration**: Auto-detects local Obsidian vaults (`obsidian.json`) and subfolders, supports native macOS folder selection, and opens files directly in Obsidian (`obsidian://open`).
-- **Legacy Single-File Compatibility**: Existing `.md` files in your Obsidian folder are indexed immediately and can be upgraded into 4-stage article directories with one click.
-- **Markdown Workbench**: Edit, Split, and Live Preview modes with formatting toolbar, `Cmd/Ctrl + S` saving, 1.5s autosave, and collapsible reference drawers.
-- **AI Review, Restructure & Polish (Stage 03)**: Triggers Antigravity Agent jobs with presets (`审阅 + 重组 + 润色`, `仅深度审阅`, `轻度润色`, or custom prompt), auto-reloads results, and provides a line-by-line Diff comparison between your original draft (`02-draft.md`) and `03-polished.md`.
-- **Derivative Editions (Stage 04)**: Generate English editions (`04-en.md`), X Threads (`04-x-thread.md`), newsletters, or custom `04-*.md` outputs from either `03-polished.md` or `02-draft.md`.
+- **Distraction-Free 40-Char Markdown Canvas**: Centered ~40 Chinese character width (`646px`), Obsidian-style inline document title at the top of the canvas, borderless auto-growing editor, hidden scrollbars, and stage controls neatly docked in the left sidebar.
+- **Stage 03 Annotation & Branching Version Workbench**: Read-only preview in the center, highlight text to attach right-margin annotations, write top-right general instructions (`通用意见区`), jump directly from left-sidebar annotation items, and iterate across branching versions (`v1` -> `v2` or branch `v1` -> `v3` while tracking provenance).
+- **Stage 04 Final & Stage 05 Derivatives**: Promote any Stage 03 version (or Stage 02 draft) to `04-final.md`, then generate English editions (`05-en.md`), executive summaries (`05-summary.md`), newsletters (`05-newsletter.md`), or custom `05-*.md` files (with backward compatibility for legacy `04-*.md` derivatives).
+- **Stage 06 Multi-Platform Outputs**: Generate tailored drafts for **X (`06-x.md`)**, **公众号 (`06-wechat.md`)**, **小红书 (`06-xiaohongshu.md`)**, or sync clean **Markdown 直出 (`06-markdown.md`)** without YAML frontmatter in one click.
+- **Editorial Overview & Obsidian Integration**: Track article counts, CJK + English word counts, reading time, 30-day output, 12-week writing heatmap, 6-stage progress dots, local Obsidian vault discovery (`obsidian.json`), and safe `.trash/` soft deletion.
 
 ## Obsidian Folder Structure
 
@@ -27,11 +26,18 @@ Each article lives in its own dated directory inside your chosen Obsidian folder
 ```text
 <obsidian-workspace>/
 └── 2026-12-08-your-article-title/
-    ├── 01-topic.md      # YAML frontmatter (title, status, tags, angle, audience) + outline
-    ├── 02-draft.md      # Complete human draft (protected)
-    ├── 03-review.md     # AI editorial feedback & restructuring notes
-    ├── 03-polished.md   # AI restructured & polished Markdown
-    └── 04-en.md         # Derivative editions (04-*.md)
+    ├── 01-topic.md         # YAML frontmatter (title, status, tags, angle, audience) + outline
+    ├── 02-draft.md         # Complete human draft (protected)
+    ├── 03-review.md        # AI editorial feedback & restructuring notes
+    ├── 03-polished.md      # Active Stage 03 AI revision (mirrored from active vN)
+    ├── 03-polished-v*.md   # Branching AI revision history (v1, v2, v3...)
+    ├── 03-feedback.json    # Stage 03 version lineage, margin annotations, and general notes
+    ├── 04-final.md         # Canonical finalized manuscript
+    ├── 05-en.md            # Derivative editions (05-*.md)
+    ├── 06-x.md             # Platform output: X
+    ├── 06-wechat.md        # Platform output: 公众号
+    ├── 06-xiaohongshu.md   # Platform output: 小红书
+    └── 06-markdown.md      # Platform output: Markdown 直出
 ```
 
 Deletions move files safely into `<obsidian-workspace>/.trash/` rather than permanently deleting them.
