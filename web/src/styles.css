@@ -682,24 +682,52 @@ textarea {
   color: var(--text-success);
 }
 
-.stepper-bar {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 8px;
+.workbench-workspace {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  overflow: hidden;
+}
+
+.workbench-sidebar {
+  width: 220px;
+  flex-shrink: 0;
+  border-right: 1px solid var(--border-primary);
+  background: var(--bg-secondary);
+  padding: 14px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow-y: auto;
+}
+
+.sidebar-section-title {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-tertiary);
+  letter-spacing: 0.04em;
+  padding: 0 4px;
+}
+
+.sidebar-stepper {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
 }
 
 .step-tab {
+  width: 100%;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 8px 11px;
+  padding: 10px 11px;
   border-radius: 8px;
   border: 1px solid var(--border-primary);
   background: var(--bg-primary);
   cursor: pointer;
   text-align: left;
-  transition: border-color 0.14s ease, background 0.14s ease;
+  transition: border-color 0.14s ease, background 0.14s ease, box-shadow 0.14s ease;
 }
 
 .step-tab:hover {
@@ -709,6 +737,7 @@ textarea {
 .step-tab.active {
   border-color: var(--accent);
   background: var(--accent-soft);
+  box-shadow: inset 3px 0 0 var(--accent);
 }
 
 .step-tab-label {
@@ -728,6 +757,11 @@ textarea {
   font-variant-numeric: tabular-nums;
 }
 
+.step-tab.done:not(.active) .step-num {
+  background: var(--bg-success);
+  color: var(--text-success);
+}
+
 .step-tab.active .step-num {
   background: var(--accent);
   color: #ffffff;
@@ -740,8 +774,9 @@ textarea {
   white-space: nowrap;
 }
 
-.workbench-body {
+.workbench-main {
   flex: 1;
+  min-width: 0;
   min-height: 0;
   display: flex;
   flex-direction: column;
@@ -753,14 +788,29 @@ textarea {
   min-height: 0;
   display: flex;
   flex-direction: column;
-  padding: 12px 16px;
-  gap: 10px;
+  padding: 14px 20px;
   overflow: hidden;
+}
+
+.stage-column {
+  width: 100%;
+  max-width: clamp(460px, 35vw, 700px);
+  margin: 0 auto;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  transition: max-width 0.16s ease;
+}
+
+.stage-column.wide {
+  max-width: clamp(820px, 68vw, 1280px);
 }
 
 .meta-strip {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
   gap: 10px;
   padding: 10px 12px;
   border-radius: 8px;
@@ -1157,7 +1207,7 @@ textarea {
 }
 
 /* Responsive adjustments for aux_pane side panel */
-@media (max-width: 780px) {
+@media (max-width: 820px) {
   .kpi-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -1168,8 +1218,26 @@ textarea {
   .article-metrics {
     text-align: left;
   }
-  .stepper-bar {
+  .workbench-workspace {
+    flex-direction: column;
+  }
+  .workbench-sidebar {
+    width: 100%;
+    border-right: none;
+    border-bottom: 1px solid var(--border-primary);
+    padding: 10px 12px;
+  }
+  .sidebar-stepper {
+    display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .stage-section {
+    padding: 12px;
+  }
+  .stage-column,
+  .stage-column.wide {
+    max-width: 100%;
   }
   .meta-strip {
     grid-template-columns: 1fr;

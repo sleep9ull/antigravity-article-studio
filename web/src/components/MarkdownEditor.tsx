@@ -1,6 +1,8 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { countMarkdownWords, renderSafeMarkdownHtml } from '../utils/markdown';
 
+export type EditorViewMode = 'edit' | 'split' | 'preview';
+
 interface MarkdownEditorProps {
   value: string;
   onChange: (next: string) => void;
@@ -10,9 +12,8 @@ interface MarkdownEditorProps {
   referenceLabel?: string;
   referenceContent?: string;
   extraToolbarRight?: React.ReactNode;
+  onModeChange?: (mode: EditorViewMode) => void;
 }
-
-type ViewMode = 'edit' | 'split' | 'preview';
 
 export const MarkdownEditor: React.FC<MarkdownEditorProps> = ({
   value,
@@ -23,8 +24,9 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = ({
   referenceLabel,
   referenceContent,
   extraToolbarRight,
+  onModeChange,
 }) => {
-  const [mode, setMode] = useState<ViewMode>('edit');
+  const [mode, setMode] = useState<EditorViewMode>('edit');
   const [showReference, setShowReference] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
 
@@ -155,13 +157,16 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = ({
                   ['edit', '编辑'],
                   ['split', '分栏'],
                   ['preview', '预览'],
-                ] as Array<[ViewMode, string]>
+                ] as Array<[EditorViewMode, string]>
               ).map(([m, label]) => (
                 <button
                   key={m}
                   type="button"
                   className={`subtab ${mode === m ? 'active' : ''}`}
-                  onClick={() => setMode(m)}
+                  onClick={() => {
+                    setMode(m);
+                    onModeChange?.(m);
+                  }}
                 >
                   {label}
                 </button>

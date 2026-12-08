@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import type { AiJobRecord, AiModelAlias, StageFilePayload } from '../types';
-import { MarkdownEditor } from './MarkdownEditor';
+import { type EditorViewMode, MarkdownEditor } from './MarkdownEditor';
 
 interface StageDerivativesPanelProps {
   derivativeFiles: StageFilePayload[];
@@ -60,6 +60,7 @@ export const StageDerivativesPanel: React.FC<StageDerivativesPanelProps> = ({
   onClearFallbackPrompt,
 }) => {
   const [selectedFile, setSelectedFile] = useState<string>(derivativeFiles[0]?.file ?? '');
+  const [editorMode, setEditorMode] = useState<EditorViewMode>('edit');
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [preset, setPreset] = useState('en');
   const [customSlug, setCustomSlug] = useState('');
@@ -107,8 +108,11 @@ export const StageDerivativesPanel: React.FC<StageDerivativesPanelProps> = ({
     setShowCreateModal(false);
   };
 
+  const isWide = Boolean(activeFile && editorMode === 'split');
+
   return (
     <div className="stage-section">
+      <div className={`stage-column ${isWide ? 'wide' : ''}`}>
       <div className="deriv-tabs-row">
         {derivativeFiles.map((f) => (
           <button
@@ -208,7 +212,7 @@ export const StageDerivativesPanel: React.FC<StageDerivativesPanelProps> = ({
 
               <input
                 className="input"
-                style={{ flex: 1, minWidth: 180 }}
+                style={{ flex: 1, minWidth: 160 }}
                 value={instructions}
                 onChange={(e) => setInstructions(e.target.value)}
                 placeholder="针对该衍生稿的具体要求：例如「面向海外独立开发者，保持克制技术专栏口吻」"
@@ -344,10 +348,12 @@ export const StageDerivativesPanel: React.FC<StageDerivativesPanelProps> = ({
             value={activeContent}
             onChange={(next) => onChangeFileContent(activeFile.file, next)}
             onSave={() => onSaveFile(activeFile.file)}
+            onModeChange={setEditorMode}
             placeholder={`编辑 ${activeFile.file} 的 Markdown 内容...`}
           />
         </>
       )}
+      </div>
 
       {showCreateModal && (
         <div className="modal-backdrop" onClick={() => setShowCreateModal(false)}>

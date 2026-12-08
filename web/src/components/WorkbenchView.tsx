@@ -82,11 +82,13 @@ export const WorkbenchView: React.FC<WorkbenchViewProps> = ({
   const [draftsMap, setDraftsMap] = useState<Record<string, string>>({});
   const [dirtyFiles, setDirtyFiles] = useState<Record<string, boolean>>({});
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved'>('idle');
+  const [isSplitWide, setIsSplitWide] = useState(false);
   const autosaveTimerRef = useRef<number | null>(null);
   const prevArticleIdRef = useRef<string>(article.id);
 
   useEffect(() => {
     setStage(initialStage);
+    setIsSplitWide(false);
   }, [article.id, initialStage]);
 
   useEffect(() => {
@@ -176,6 +178,7 @@ export const WorkbenchView: React.FC<WorkbenchViewProps> = ({
 
   const handleSwitchStage = async (nextStage: StageId) => {
     await flushAllDirty();
+    setIsSplitWide(false);
     setStage(nextStage);
   };
 
@@ -304,73 +307,78 @@ export const WorkbenchView: React.FC<WorkbenchViewProps> = ({
             </button>
           </div>
         )}
-
-        <div className="stepper-bar">
-          <button
-            type="button"
-            className={`step-tab ${stage === '01' ? 'active' : ''}`}
-            onClick={() => void handleSwitchStage('01')}
-          >
-            <span className="step-tab-label">
-              <span className="step-num">01</span>
-              <span>选题大纲</span>
-            </span>
-            <span className="step-meta">{article.wordCounts.topic} 字</span>
-          </button>
-
-          <button
-            type="button"
-            className={`step-tab ${stage === '02' ? 'active' : ''}`}
-            onClick={() => void handleSwitchStage('02')}
-          >
-            <span className="step-tab-label">
-              <span className="step-num">02</span>
-              <span>人类初稿</span>
-            </span>
-            <span className="step-meta">{article.wordCounts.draft} 字</span>
-          </button>
-
-          <button
-            type="button"
-            className={`step-tab ${stage === '03' ? 'active' : ''}`}
-            onClick={() => void handleSwitchStage('03')}
-          >
-            <span className="step-tab-label">
-              <span className="step-num">03</span>
-              <span>AI 审阅润色</span>
-            </span>
-            <span className="step-meta">
-              {runningJob && runningJob.action !== 'generate_derivative' ? (
-                <span className="spinner" />
-              ) : (
-                `${article.wordCounts.polished} 字`
-              )}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            className={`step-tab ${stage === '04' ? 'active' : ''}`}
-            onClick={() => void handleSwitchStage('04')}
-          >
-            <span className="step-tab-label">
-              <span className="step-num">04</span>
-              <span>衍生稿</span>
-            </span>
-            <span className="step-meta">
-              {runningJob && runningJob.action === 'generate_derivative' ? (
-                <span className="spinner" />
-              ) : (
-                `${article.derivativeFiles.length} 篇`
-              )}
-            </span>
-          </button>
-        </div>
       </div>
 
-      <div className="workbench-body">
+      <div className="workbench-workspace">
+        <aside className="workbench-sidebar" aria-label="写作阶段">
+          <div className="sidebar-section-title">写作流程</div>
+          <div className="sidebar-stepper">
+            <button
+              type="button"
+              className={`step-tab ${stage === '01' ? 'active' : ''} ${article.stages.topic ? 'done' : ''}`}
+              onClick={() => void handleSwitchStage('01')}
+            >
+              <span className="step-tab-label">
+                <span className="step-num">01</span>
+                <span>选题大纲</span>
+              </span>
+              <span className="step-meta">{article.wordCounts.topic} 字</span>
+            </button>
+
+            <button
+              type="button"
+              className={`step-tab ${stage === '02' ? 'active' : ''} ${article.stages.draft ? 'done' : ''}`}
+              onClick={() => void handleSwitchStage('02')}
+            >
+              <span className="step-tab-label">
+                <span className="step-num">02</span>
+                <span>人类初稿</span>
+              </span>
+              <span className="step-meta">{article.wordCounts.draft} 字</span>
+            </button>
+
+            <button
+              type="button"
+              className={`step-tab ${stage === '03' ? 'active' : ''} ${article.stages.polished ? 'done' : ''}`}
+              onClick={() => void handleSwitchStage('03')}
+            >
+              <span className="step-tab-label">
+                <span className="step-num">03</span>
+                <span>AI 审阅润色</span>
+              </span>
+              <span className="step-meta">
+                {runningJob && runningJob.action !== 'generate_derivative' ? (
+                  <span className="spinner" />
+                ) : (
+                  `${article.wordCounts.polished} 字`
+                )}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              className={`step-tab ${stage === '04' ? 'active' : ''} ${article.derivativeFiles.length > 0 ? 'done' : ''}`}
+              onClick={() => void handleSwitchStage('04')}
+            >
+              <span className="step-tab-label">
+                <span className="step-num">04</span>
+                <span>衍生稿</span>
+              </span>
+              <span className="step-meta">
+                {runningJob && runningJob.action === 'generate_derivative' ? (
+                  <span className="spinner" />
+                ) : (
+                  `${article.derivativeFiles.length} 篇`
+                )}
+              </span>
+            </button>
+          </div>
+        </aside>
+
+        <main className="workbench-main">
         {stage === '01' && (
           <div className="stage-section">
+            <div className={`stage-column ${isSplitWide ? 'wide' : ''}`}>
             {article.isLegacySingleFile ? (
               <div className="panel-card">
                 <div>单文件模式下请先点击上方「一键升级为四阶段目录」，即可解锁独立的 `01-topic.md`。</div>
@@ -435,6 +443,7 @@ export const WorkbenchView: React.FC<WorkbenchViewProps> = ({
                   value={fileContent('01-topic.md')}
                   onChange={(next) => handleFileChange('01-topic.md', next)}
                   onSave={() => void flushFileSave('01-topic.md')}
+                  onModeChange={(m) => setIsSplitWide(m === 'split')}
                   placeholder="在这里记录选题灵感、核心论点与文章结构大纲..."
                   extraToolbarRight={
                     <button
@@ -448,15 +457,18 @@ export const WorkbenchView: React.FC<WorkbenchViewProps> = ({
                 />
               </>
             )}
+            </div>
           </div>
         )}
 
         {stage === '02' && (
           <div className="stage-section">
+            <div className={`stage-column ${isSplitWide ? 'wide' : ''}`}>
             <MarkdownEditor
               value={fileContent('02-draft.md')}
               onChange={(next) => handleFileChange('02-draft.md', next)}
               onSave={() => void flushFileSave('02-draft.md')}
+              onModeChange={(m) => setIsSplitWide(m === 'split')}
               placeholder="专注完成你的人类完整初稿（02-draft.md）。AI 不会覆盖这里的原始内容..."
               referenceLabel={article.isLegacySingleFile ? undefined : '01 选题与大纲'}
               referenceContent={article.isLegacySingleFile ? undefined : fileContent('01-topic.md')}
@@ -472,14 +484,17 @@ export const WorkbenchView: React.FC<WorkbenchViewProps> = ({
                 ) : undefined
               }
             />
+            </div>
           </div>
         )}
 
         {stage === '03' && (
           article.isLegacySingleFile ? (
             <div className="stage-section">
+              <div className="stage-column">
               <div className="panel-card">
                 <div>单文件模式下请先点击上方「一键升级为四阶段目录」，即可保留原始初稿并生成 03-review.md 与 03-polished.md。</div>
+              </div>
               </div>
             </div>
           ) : (
@@ -513,8 +528,10 @@ export const WorkbenchView: React.FC<WorkbenchViewProps> = ({
         {stage === '04' && (
           article.isLegacySingleFile ? (
             <div className="stage-section">
+              <div className="stage-column">
               <div className="panel-card">
                 <div>单文件模式下请先点击上方「一键升级为四阶段目录」，即可管理与生成 04-*.md 衍生稿。</div>
+              </div>
               </div>
             </div>
           ) : (
@@ -570,6 +587,7 @@ export const WorkbenchView: React.FC<WorkbenchViewProps> = ({
             />
           )
         )}
+        </main>
       </div>
     </div>
   );

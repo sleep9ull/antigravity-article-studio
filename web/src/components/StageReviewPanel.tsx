@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import type { AiActionType, AiJobRecord, AiModelAlias } from '../types';
 import { computeLineDiff } from '../utils/diff';
-import { MarkdownEditor } from './MarkdownEditor';
+import { type EditorViewMode, MarkdownEditor } from './MarkdownEditor';
 
 interface StageReviewPanelProps {
   draftContent: string;
@@ -43,6 +43,7 @@ export const StageReviewPanel: React.FC<StageReviewPanelProps> = ({
   onClearFallbackPrompt,
 }) => {
   const [subTab, setSubTab] = useState<Stage3Tab>('polished');
+  const [editorMode, setEditorMode] = useState<EditorViewMode>('edit');
   const [action, setAction] = useState<Exclude<AiActionType, 'generate_derivative'>>('review_and_polish');
   const [model, setModel] = useState<AiModelAlias>(defaultModel);
   const [instructions, setInstructions] = useState('');
@@ -60,14 +61,16 @@ export const StageReviewPanel: React.FC<StageReviewPanelProps> = ({
   }, [diff, diffChangesOnly]);
 
   const hasDraft = draftContent.trim().length > 0;
+  const isWide = subTab === 'diff' || editorMode === 'split';
 
   return (
     <div className="stage-section">
+      <div className={`stage-column ${isWide ? 'wide' : ''}`}>
       <div className="ai-control-bar">
         <div className="ai-bar-row">
           <select
             className="select"
-            style={{ width: 190 }}
+            style={{ width: 170 }}
             value={action}
             onChange={(e) =>
               setAction(e.target.value as Exclude<AiActionType, 'generate_derivative'>)
@@ -82,7 +85,7 @@ export const StageReviewPanel: React.FC<StageReviewPanelProps> = ({
 
           <select
             className="select"
-            style={{ width: 120 }}
+            style={{ width: 110 }}
             value={model}
             onChange={(e) => setModel(e.target.value as AiModelAlias)}
             aria-label="AI 模型"
@@ -94,7 +97,7 @@ export const StageReviewPanel: React.FC<StageReviewPanelProps> = ({
 
           <input
             className="input"
-            style={{ flex: 1, minWidth: 200 }}
+            style={{ flex: 1, minWidth: 160 }}
             value={instructions}
             onChange={(e) => setInstructions(e.target.value)}
             placeholder="可选补充要求：例如「删掉冗余背景，加强开头钩子，保留口语感」"
@@ -231,6 +234,7 @@ export const StageReviewPanel: React.FC<StageReviewPanelProps> = ({
           value={polishedContent}
           onChange={onChangePolished}
           onSave={() => onSaveFile('03-polished.md')}
+          onModeChange={setEditorMode}
           placeholder="AI 重组润色后的 Markdown 正文会保存在这里，你也可以直接微调编辑..."
           referenceLabel="02 人类初稿"
           referenceContent={draftContent}
@@ -242,6 +246,7 @@ export const StageReviewPanel: React.FC<StageReviewPanelProps> = ({
           value={reviewContent}
           onChange={onChangeReview}
           onSave={() => onSaveFile('03-review.md')}
+          onModeChange={setEditorMode}
           placeholder="AI 输出的结构诊断、重组思路与修改建议会保存在这里..."
           referenceLabel="02 人类初稿"
           referenceContent={draftContent}
@@ -291,6 +296,7 @@ export const StageReviewPanel: React.FC<StageReviewPanelProps> = ({
           )}
         </div>
       )}
+      </div>
     </div>
   );
 };
