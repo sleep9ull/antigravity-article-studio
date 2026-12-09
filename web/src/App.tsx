@@ -633,7 +633,6 @@ export const App: React.FC = () => {
   return (
     <div className="app-shell">
       <TopBar
-        workspaceDir={overview.workspaceDir}
         canCreateArticle={Boolean(overview.workspaceDir && overview.workspaceExists)}
         loading={loading || busy}
         onOpenWorkspaceModal={() => setWorkspaceModalOpen(true)}

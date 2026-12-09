@@ -1,7 +1,6 @@
 import React from 'react';
 
 interface TopBarProps {
-  workspaceDir: string;
   canCreateArticle: boolean;
   loading: boolean;
   onOpenWorkspaceModal: () => void;
@@ -9,15 +8,7 @@ interface TopBarProps {
   onRefresh: () => void;
 }
 
-function shortenPath(fullPath: string): string {
-  if (!fullPath) return '未选择 Obsidian 文件夹';
-  const parts = fullPath.split('/').filter(Boolean);
-  if (parts.length <= 3) return fullPath;
-  return `…/${parts.slice(-2).join('/')}`;
-}
-
 export const TopBar: React.FC<TopBarProps> = ({
-  workspaceDir,
   canCreateArticle,
   loading,
   onOpenWorkspaceModal,
@@ -31,15 +22,6 @@ export const TopBar: React.FC<TopBarProps> = ({
           <span className="brand-dot" aria-hidden="true" />
           <span>Article Studio</span>
         </div>
-        <button
-          type="button"
-          className="workspace-pill"
-          onClick={onOpenWorkspaceModal}
-          title={workspaceDir || '点击选择 Obsidian 工作文件夹'}
-        >
-          <span>Obsidian:</span>
-          <span className="workspace-pill-path">{shortenPath(workspaceDir)}</span>
-        </button>
       </div>
 
       <div className="top-bar-actions">
