@@ -1274,6 +1274,46 @@ mark.as-anno-mark.pending {
   color: var(--text-tertiary);
 }
 
+.stage3-anno-section-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.stage3-clear-confirm-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.stage3-clear-all-btn {
+  border: none;
+  background: transparent;
+  padding: 2px 4px;
+  border-radius: 4px;
+  font-size: 11px;
+  color: var(--text-tertiary);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color 0.14s ease, background 0.14s ease;
+}
+
+.stage3-clear-all-btn:hover:not(:disabled) {
+  color: var(--text-danger);
+  background: var(--bg-danger);
+}
+
+.stage3-clear-all-btn.danger {
+  color: var(--text-danger);
+  font-weight: 600;
+}
+
+.stage3-clear-all-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
 .stage3-sidebar-anno {
   display: flex;
   align-items: flex-start;

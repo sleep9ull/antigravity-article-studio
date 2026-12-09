@@ -27,6 +27,7 @@ interface StageReviewSidebarControlsProps {
   onSelectVersion: (version: number) => void;
   onJumpToAnnotation: (id: string) => void;
   onDeleteAnnotation: (id: string) => void;
+  onClearAllAnnotations: () => void;
   onStartRevision: (model: AiModelAlias) => Promise<void>;
   onPromoteToFinal: (sourceVersion: number) => Promise<void>;
   onSendChatPrompt: (prompt: string) => Promise<void>;
@@ -50,6 +51,7 @@ export const StageReviewSidebarControls: React.FC<StageReviewSidebarControlsProp
   onSelectVersion,
   onJumpToAnnotation,
   onDeleteAnnotation,
+  onClearAllAnnotations,
   onStartRevision,
   onPromoteToFinal,
   onSendChatPrompt,
@@ -57,11 +59,16 @@ export const StageReviewSidebarControls: React.FC<StageReviewSidebarControlsProp
   onClearFallbackPrompt,
 }) => {
   const [model, setModel] = useState<AiModelAlias>(defaultModel);
+  const [confirmClearAll, setConfirmClearAll] = useState(false);
 
   const activeAnnotations = useMemo(
     () => stage3.annotationsByVersion[String(stage3.activeVersion)] ?? [],
     [stage3.annotationsByVersion, stage3.activeVersion],
   );
+
+  useEffect(() => {
+    setConfirmClearAll(false);
+  }, [stage3.activeVersion, activeAnnotations.length]);
 
   const nextVersionNumber = useMemo(() => {
     const maxVer = stage3.versions.reduce((max, v) => Math.max(max, v.version), 0);
@@ -121,8 +128,41 @@ export const StageReviewSidebarControls: React.FC<StageReviewSidebarControlsProp
 
       {/* Annotations list for current version */}
       <div className="field-group">
-        <div className="sidebar-section-title">
-          当前版本批注 {activeAnnotations.length > 0 ? `(${activeAnnotations.length})` : ''}
+        <div className="stage3-anno-section-header">
+          <div className="sidebar-section-title">
+            当前版本批注 {activeAnnotations.length > 0 ? `(${activeAnnotations.length})` : ''}
+          </div>
+          {confirmClearAll && activeAnnotations.length > 0 ? (
+            <div className="stage3-clear-confirm-group">
+              <button
+                type="button"
+                className="stage3-clear-all-btn danger"
+                onClick={() => {
+                  setConfirmClearAll(false);
+                  onClearAllAnnotations();
+                }}
+              >
+                确认清空
+              </button>
+              <button
+                type="button"
+                className="stage3-clear-all-btn"
+                onClick={() => setConfirmClearAll(false)}
+              >
+                取消
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              className="stage3-clear-all-btn"
+              disabled={activeAnnotations.length === 0}
+              onClick={() => setConfirmClearAll(true)}
+              title="清空当前版本的所有批注标记"
+            >
+              清空所有标记
+            </button>
+          )}
         </div>
         {activeAnnotations.length === 0 ? (
           <div style={{ fontSize: 11.5, color: 'var(--text-tertiary)', lineHeight: 1.55 }}>

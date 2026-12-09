@@ -396,6 +396,12 @@ export const WorkbenchView: React.FC<WorkbenchViewProps> = ({
     void persistAnnotationsList(activeStage3Version, nextList);
   };
 
+  const handleClearAllAnnotations = () => {
+    if (activeStage3Annotations.length === 0) return;
+    setActiveAnnotationId(null);
+    void persistAnnotationsList(activeStage3Version, []);
+  };
+
   const handleJumpToAnnotation = (id: string) => {
     setActiveAnnotationId(id);
     setJumpRequestTick((t) => t + 1);
@@ -631,6 +637,7 @@ export const WorkbenchView: React.FC<WorkbenchViewProps> = ({
                 onSelectVersion={(v) => void handleSelectStage3Version(v)}
                 onJumpToAnnotation={handleJumpToAnnotation}
                 onDeleteAnnotation={handleDeleteAnnotation}
+                onClearAllAnnotations={handleClearAllAnnotations}
                 onStartRevision={handleStartStage3Revision}
                 onPromoteToFinal={handlePromoteToFinal}
                 onSendChatPrompt={onSendChatPrompt}
