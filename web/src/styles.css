@@ -136,6 +136,32 @@ textarea {
   flex-wrap: wrap;
 }
 
+.top-bar-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  background: transparent;
+  padding: 4px;
+  color: var(--text-secondary);
+  cursor: pointer;
+  line-height: 1;
+  transition: color 0.14s ease, opacity 0.14s ease;
+}
+
+.top-bar-icon-btn:hover:not(:disabled) {
+  color: var(--text-primary);
+}
+
+.top-bar-icon-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.icon-spinning {
+  animation: as-spin 0.75s linear infinite;
+}
+
 /* Buttons & Inputs */
 .btn {
   display: inline-flex;

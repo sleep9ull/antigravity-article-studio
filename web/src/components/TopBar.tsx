@@ -45,27 +45,42 @@ export const TopBar: React.FC<TopBarProps> = ({
       <div className="top-bar-actions">
         <button
           type="button"
+          className="top-bar-icon-btn"
+          onClick={onRefresh}
+          disabled={loading}
+          title="重新扫描 Obsidian 工作文件夹"
+          aria-label="刷新"
+        >
+          <svg
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            className={loading ? 'icon-spinning' : undefined}
+            aria-hidden="true"
+          >
+            <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+            <path d="M21 3v6h-6" />
+          </svg>
+        </button>
+        <button
+          type="button"
           className="btn btn-primary btn-sm"
           onClick={onOpenNewArticle}
           disabled={!canCreateArticle}
         >
-          + 新建文章
-        </button>
-        <button
-          type="button"
-          className="btn btn-sm"
-          onClick={onRefresh}
-          disabled={loading}
-          title="重新扫描 Obsidian 工作文件夹"
-        >
-          {loading ? <span className="spinner" /> : '刷新'}
+          新建
         </button>
         <button
           type="button"
           className="btn btn-sm"
           onClick={onOpenWorkspaceModal}
         >
-          工作区设置
+          设置
         </button>
       </div>
     </header>
