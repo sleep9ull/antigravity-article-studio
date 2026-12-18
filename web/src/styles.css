@@ -18,16 +18,27 @@
 
   --border-primary: var(--color-border-primary, rgba(128, 128, 128, 0.22));
   --border-secondary: var(--color-border-secondary, rgba(128, 128, 128, 0.13));
-  --ring-primary: var(--color-ring-primary, #d97706);
+  --ring-primary: var(--color-ring-primary, #002fa7);
 
-  --accent: #d97706;
-  --accent-soft: color-mix(in srgb, #d97706 14%, transparent);
+  --accent: #002fa7;
+  --accent-hover: #002482;
+  --accent-text: #002fa7;
+  --accent-soft: color-mix(in srgb, #002fa7 11%, transparent);
   --surface-card: color-mix(in srgb, var(--bg-primary) 96%, var(--text-primary) 4%);
   --surface-elevated: color-mix(in srgb, var(--bg-primary) 92%, var(--text-primary) 8%);
   --surface-hover: color-mix(in srgb, var(--bg-primary) 88%, var(--text-primary) 12%);
 
   --font-ui: var(--font-sans, -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Segoe UI', sans-serif);
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --accent: #2457e6;
+    --accent-hover: #1b46c2;
+    --accent-text: #7aa2ff;
+    --accent-soft: color-mix(in srgb, #2b5ce6 20%, transparent);
+  }
 }
 
 * {
@@ -99,7 +110,7 @@ textarea {
   width: 10px;
   height: 10px;
   border-radius: 3px;
-  background: linear-gradient(135deg, #f59e0b, #ea580c);
+  background: linear-gradient(135deg, #1d4ed8, #002fa7);
   flex-shrink: 0;
 }
 
@@ -196,8 +207,8 @@ textarea {
 }
 
 .btn-primary:hover:not(:disabled) {
-  background: #b45309;
-  border-color: #b45309;
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
 }
 
 .btn-info {
@@ -556,19 +567,19 @@ textarea {
 }
 
 .heatmap-cell[data-level='1'] {
-  background: color-mix(in srgb, #f59e0b 28%, var(--bg-primary));
+  background: color-mix(in srgb, #2b5ce6 22%, var(--bg-primary));
 }
 
 .heatmap-cell[data-level='2'] {
-  background: color-mix(in srgb, #f59e0b 52%, var(--bg-primary));
+  background: color-mix(in srgb, #1d4ed8 46%, var(--bg-primary));
 }
 
 .heatmap-cell[data-level='3'] {
-  background: color-mix(in srgb, #d97706 82%, var(--bg-primary));
+  background: color-mix(in srgb, #002fa7 78%, var(--bg-primary));
 }
 
 .heatmap-cell[data-level='4'] {
-  background: #b45309;
+  background: var(--accent);
 }
 
 .heatmap-legend {
@@ -759,7 +770,7 @@ textarea {
 .stage-dot.active {
   background: var(--accent-soft);
   border-color: var(--accent);
-  color: var(--text-warning);
+  color: var(--accent-text);
 }
 
 .article-stage-group {
@@ -1261,7 +1272,7 @@ textarea {
   padding: 2px 9px;
   border-radius: 999px;
   background: var(--accent-soft);
-  color: var(--text-warning);
+  color: var(--accent-text);
   font-size: 11.5px;
   font-weight: 600;
 }
@@ -1319,9 +1330,9 @@ textarea {
 }
 
 mark.as-anno-mark {
-  background: color-mix(in srgb, #f59e0b 26%, transparent);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
   color: inherit;
-  border-bottom: 2px solid #f59e0b;
+  border-bottom: 2px solid var(--accent);
   border-radius: 2px;
   padding: 1px 0;
   cursor: pointer;
@@ -1329,13 +1340,13 @@ mark.as-anno-mark {
 }
 
 mark.as-anno-mark.active {
-  background: color-mix(in srgb, #f59e0b 48%, transparent);
-  box-shadow: 0 0 0 2px color-mix(in srgb, #f59e0b 35%, transparent);
+  background: color-mix(in srgb, var(--accent) 28%, transparent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 22%, transparent);
 }
 
 mark.as-anno-mark.pending {
-  background: color-mix(in srgb, #3b82f6 22%, transparent);
-  border-bottom-color: #3b82f6;
+  background: color-mix(in srgb, #0284c7 20%, transparent);
+  border-bottom-color: #0284c7;
 }
 
 .stage6-badge-row {
@@ -1549,7 +1560,7 @@ mark.as-anno-mark.pending {
   padding: 0 5px;
   border-radius: 4px;
   background: var(--accent-soft);
-  color: var(--text-warning);
+  color: var(--accent-text);
   flex-shrink: 0;
 }
 
