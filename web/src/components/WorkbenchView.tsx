@@ -1240,32 +1240,32 @@ export const WorkbenchView: React.FC<WorkbenchViewProps> = ({
             </div>
           ) : stage === '02' && !article.isLegacySingleFile ? (
             <div className={`stage2-split ${stage2RefOpen ? 'with-ref' : ''}`}>
-              {!stage2RefOpen && (
-                <button
-                  type="button"
-                  className="btn btn-sm stage2-ref-fab"
-                  onClick={() => setStage2RefOpen(true)}
-                  title="展开 01 选题参考对照"
+              <button
+                type="button"
+                className={`btn btn-sm stage2-ref-fab ${stage2RefOpen ? 'hidden' : ''}`}
+                tabIndex={stage2RefOpen ? -1 : 0}
+                aria-hidden={stage2RefOpen}
+                onClick={() => setStage2RefOpen(true)}
+                title="展开 01 选题参考对照"
+              >
+                <svg
+                  width="14"
+                  height="14"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.9"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
                 >
-                  <svg
-                    width="14"
-                    height="14"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.9"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    aria-hidden="true"
-                  >
-                    <rect x="3" y="4" width="18" height="16" rx="2" />
-                    <line x1="15" y1="4" x2="15" y2="20" />
-                  </svg>
-                  <span>
-                    选题参考{stage1Artifacts.length > 0 ? ` (${stage1Artifacts.length})` : ''}
-                  </span>
-                </button>
-              )}
+                  <rect x="3" y="4" width="18" height="16" rx="2" />
+                  <line x1="15" y1="4" x2="15" y2="20" />
+                </svg>
+                <span>
+                  选题参考{stage1Artifacts.length > 0 ? ` (${stage1Artifacts.length})` : ''}
+                </span>
+              </button>
 
               <section className="stage2-editor-pane">
                 <div className="stage-column">
@@ -1294,15 +1294,18 @@ export const WorkbenchView: React.FC<WorkbenchViewProps> = ({
                 </div>
               </section>
 
-              {stage2RefOpen && (
-                <aside className="stage2-ref-pane" aria-label="01 选题参考对照">
-                  <Stage2ReferencePane
-                    topicMarkdown={fileContent('01-topic.md')}
-                    artifacts={stage1Artifacts}
-                    onClose={() => setStage2RefOpen(false)}
-                  />
-                </aside>
-              )}
+              <aside
+                className={`stage2-ref-pane ${stage2RefOpen ? 'open' : ''}`}
+                aria-label="01 选题参考对照"
+                aria-hidden={!stage2RefOpen}
+              >
+                <Stage2ReferencePane
+                  key={article.id}
+                  topicMarkdown={fileContent('01-topic.md')}
+                  artifacts={stage1Artifacts}
+                  onClose={() => setStage2RefOpen(false)}
+                />
+              </aside>
             </div>
           ) : (
             <div className="stage-section">

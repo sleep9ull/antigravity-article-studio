@@ -2864,12 +2864,22 @@ mark.as-anno-mark.pending {
   color: var(--text-secondary);
   border-color: var(--border-primary);
   box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
+  opacity: 1;
+  transform: translateX(0) scale(1);
+  transition: opacity 0.18s ease, transform 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+    background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
 }
 
 .stage2-ref-fab:hover:not(:disabled) {
   color: var(--accent-text);
   border-color: color-mix(in srgb, var(--accent) 42%, var(--border-primary));
   background: var(--accent-soft);
+}
+
+.stage2-ref-fab.hidden {
+  opacity: 0;
+  transform: translateX(8px) scale(0.96);
+  pointer-events: none;
 }
 
 .stage2-editor-pane {
@@ -2890,23 +2900,45 @@ mark.as-anno-mark.pending {
 }
 
 .stage2-ref-pane {
-  width: clamp(420px, 44%, 560px);
+  width: 0;
   flex-shrink: 0;
   min-height: 0;
   height: 100%;
-  border-left: 1px solid var(--border-secondary);
+  border-left: 1px solid transparent;
   background: color-mix(in srgb, var(--bg-secondary) 55%, var(--bg-primary));
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: width 0.28s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease,
+    border-color 0.24s ease, visibility 0s linear 0.28s;
+}
+
+.stage2-ref-pane.open {
+  width: clamp(420px, 44%, 560px);
+  border-left-color: var(--border-secondary);
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transition: width 0.28s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease,
+    border-color 0.24s ease, visibility 0s linear 0s;
 }
 
 .stage2-ref-inner {
   flex: 1;
+  min-width: 420px;
   min-height: 0;
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  transform: translateX(18px);
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.stage2-ref-pane.open .stage2-ref-inner {
+  transform: translateX(0);
 }
 
 .stage2-ref-header {
@@ -3015,25 +3047,47 @@ mark.as-anno-mark.pending {
     top: 10px;
     right: 12px;
   }
-  .stage2-split.with-ref {
+  .stage2-split {
     flex-direction: column;
   }
   .stage2-editor-pane {
-    padding: 0 10px;
-  }
-  .stage2-split.with-ref .stage2-editor-pane {
     height: auto;
     min-height: 0;
     flex: 1;
+    padding: 0 10px;
   }
   .stage2-ref-pane {
     width: 100%;
     height: auto;
-    max-height: 44vh;
+    max-height: 0;
     border-left: none;
-    border-top: 1px solid var(--border-secondary);
+    border-top: 1px solid transparent;
+    transition: max-height 0.28s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease,
+      border-color 0.24s ease, visibility 0s linear 0.28s;
+  }
+  .stage2-ref-pane.open {
+    width: 100%;
+    max-height: 44vh;
+    border-top-color: var(--border-secondary);
+    transition: max-height 0.28s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease,
+      border-color 0.24s ease, visibility 0s linear 0s;
+  }
+  .stage2-ref-inner {
+    min-width: 0;
+    transform: translateY(10px);
+  }
+  .stage2-ref-pane.open .stage2-ref-inner {
+    transform: translateY(0);
   }
   .stage2-ref-scroll {
     padding-bottom: 24px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stage2-ref-pane,
+  .stage2-ref-inner,
+  .stage2-ref-fab {
+    transition: none;
   }
 }
