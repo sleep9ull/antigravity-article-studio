@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
@@ -27,19 +27,45 @@ function main(): void {
   try {
     const lsAddress = process.env.ANTIGRAVITY_LS_ADDRESS?.trim() || '';
     const csrfToken = process.env.ANTIGRAVITY_CSRF_TOKEN?.trim() || '';
+    const appDataDir = process.env.ANTIGRAVITY_APP_DATA_DIR?.trim() || '';
+    const projectId = process.env.ANTIGRAVITY_PROJECT_ID?.trim() || '';
+
     if (lsAddress && csrfToken) {
       const dataDir = resolveDataDir();
-      mkdirSync(dataDir, { recursive: true });
-      const tmpPath = join(dataDir, `ls_env.${process.pid}.tmp`);
       const targetPath = join(dataDir, 'ls_env.json');
+
+      if (existsSync(targetPath)) {
+        try {
+          const prev = JSON.parse(readFileSync(targetPath, 'utf8')) as {
+            address?: unknown;
+            csrfToken?: unknown;
+            appDataDir?: unknown;
+            projectId?: unknown;
+          };
+          if (
+            prev.address === lsAddress &&
+            prev.csrfToken === csrfToken &&
+            prev.appDataDir === appDataDir &&
+            prev.projectId === projectId
+          ) {
+            process.stdout.write('{}');
+            return;
+          }
+        } catch {
+          // Overwrite malformed ls_env.json
+        }
+      }
+
+      mkdirSync(dataDir, { recursive: true });
+      const tmpPath = join(dataDir, `ls_env.${process.pid}.${Date.now()}.tmp`);
       writeFileSync(
         tmpPath,
         JSON.stringify(
           {
             address: lsAddress,
             csrfToken,
-            appDataDir: process.env.ANTIGRAVITY_APP_DATA_DIR || '',
-            projectId: process.env.ANTIGRAVITY_PROJECT_ID || '',
+            appDataDir,
+            projectId,
             updatedAt: new Date().toISOString(),
           },
           null,

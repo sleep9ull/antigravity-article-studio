@@ -467,10 +467,15 @@ export async function dispatchConversation(
       prompt: params.prompt,
     };
   } catch (err) {
+    const rawMsg = err instanceof Error ? err.message : String(err);
+    const isNetworkErr =
+      /fetch failed|ECONNREFUSED|ENOTFOUND|ETIMEDOUT|abort/i.test(rawMsg);
     return {
       dispatched: false,
       prompt: params.prompt,
-      fallbackReason: err instanceof Error ? err.message : String(err),
+      fallbackReason: isNetworkErr
+        ? `无法连接本地 Antigravity 服务（${lsEnv.address}，可能是客户端重启后端口已更新）。请先在对话中发送任意消息以自动刷新连接，或点击下方「发送到对话」/「复制 Prompt」。`
+        : rawMsg,
     };
   } finally {
     clearTimeout(timer);

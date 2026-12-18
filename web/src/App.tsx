@@ -368,6 +368,25 @@ export const App: React.FC = () => {
     }
   };
 
+  const tryDispatchViaHostMessage = async (prompt: string): Promise<boolean> => {
+    const app = appRef.current;
+    if (!app || !capabilities?.message) return false;
+    try {
+      const msgParams = {
+        role: 'user',
+        content: [{ type: 'text', text: prompt }],
+        _meta: { 'com.google.antigravity/message': { target: 'new' } },
+      } as unknown as Parameters<McpApp['sendMessage']>[0];
+      const res = await app.sendMessage(msgParams);
+      if (res.isError) return false;
+      setLastFallbackPrompt(null);
+      showBanner('info', '已通过 Antigravity 启动后台任务，完成后请点击刷新或等待同步。');
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
   const handleRunStage3Diagnosis = async (params: {
     articleId: string;
     sourceVersion: number;
@@ -393,11 +412,14 @@ export const App: React.FC = () => {
         setRunningJobs((prev) => [res.job!, ...prev]);
         showBanner('info', '已启动 AI 诊断，正在向右侧生成可定位批注…');
       } else if (res.prompt) {
-        setLastFallbackPrompt(res.prompt);
-        showBanner(
-          'warning',
-          res.fallbackReason || '无法直接启动后台会话，请发送至对话或复制诊断 Prompt。',
-        );
+        const sent = await tryDispatchViaHostMessage(res.prompt);
+        if (!sent) {
+          setLastFallbackPrompt(res.prompt);
+          showBanner(
+            'warning',
+            res.fallbackReason || '无法直接启动后台会话，请发送至对话或复制诊断 Prompt。',
+          );
+        }
       }
     } finally {
       setBusy(false);
@@ -444,11 +466,14 @@ export const App: React.FC = () => {
           `已启动第 ${res.targetVersion ?? ''} 版 AI 修订，完成后将自动切换展示。`,
         );
       } else if (res.prompt) {
-        setLastFallbackPrompt(res.prompt);
-        showBanner(
-          'warning',
-          res.fallbackReason || '无法直接启动后台会话，请发送至对话或复制 Prompt。',
-        );
+        const sent = await tryDispatchViaHostMessage(res.prompt);
+        if (!sent) {
+          setLastFallbackPrompt(res.prompt);
+          showBanner(
+            'warning',
+            res.fallbackReason || '无法直接启动后台会话，请发送至对话或复制 Prompt。',
+          );
+        }
       }
     } finally {
       setBusy(false);
@@ -520,11 +545,14 @@ export const App: React.FC = () => {
         setRunningJobs((prev) => [res.job!, ...prev]);
         showBanner('info', '已派发 Antigravity Agent 处理，完成后将自动同步到工作台。');
       } else if (res.prompt) {
-        setLastFallbackPrompt(res.prompt);
-        showBanner(
-          'warning',
-          res.fallbackReason || '无法直接启动后台会话，请点击发送或复制 Prompt。',
-        );
+        const sent = await tryDispatchViaHostMessage(res.prompt);
+        if (!sent) {
+          setLastFallbackPrompt(res.prompt);
+          showBanner(
+            'warning',
+            res.fallbackReason || '无法直接启动后台会话，请点击发送或复制 Prompt。',
+          );
+        }
       }
     } finally {
       setBusy(false);

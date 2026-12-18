@@ -3,7 +3,14 @@
     "SessionStart": [
       {
         "type": "command",
-        "command": "node ./dist/scripts/sync-ls-env.js",
+        "command": "./scripts/sync-ls-env.sh",
+        "timeout": 5
+      }
+    ],
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "./scripts/sync-ls-env.sh",
         "timeout": 5
       }
     ]
