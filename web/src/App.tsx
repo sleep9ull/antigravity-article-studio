@@ -8,6 +8,7 @@ import {
 } from '@modelcontextprotocol/ext-apps';
 import { NewArticleModal } from './components/NewArticleModal';
 import { OverviewView } from './components/OverviewView';
+import { PipelineModal } from './components/PipelineModal';
 import { TopBar } from './components/TopBar';
 import { WorkbenchView } from './components/WorkbenchView';
 import { WorkspaceModal } from './components/WorkspaceModal';
@@ -86,6 +87,7 @@ export const App: React.FC = () => {
   const toastIdRef = useRef(0);
   const [workspaceModalOpen, setWorkspaceModalOpen] = useState(false);
   const [newArticleModalOpen, setNewArticleModalOpen] = useState(false);
+  const [pipelineModalOpen, setPipelineModalOpen] = useState(false);
   const [runningJobs, setRunningJobs] = useState<AiJobRecord[]>([]);
   const [lastFallbackPrompt, setLastFallbackPrompt] = useState<string | null>(null);
   const activeArticleIdRef = useRef<string | null>(null);
@@ -732,6 +734,7 @@ export const App: React.FC = () => {
       <TopBar
         canCreateArticle={Boolean(overview.workspaceDir && overview.workspaceExists)}
         loading={loading || busy}
+        onOpenPipelineModal={() => setPipelineModalOpen(true)}
         onOpenWorkspaceModal={() => setWorkspaceModalOpen(true)}
         onOpenNewArticle={() => setNewArticleModalOpen(true)}
         onRefresh={() => {
@@ -831,6 +834,8 @@ export const App: React.FC = () => {
         onClose={() => setNewArticleModalOpen(false)}
         onCreate={handleCreateArticle}
       />
+
+      <PipelineModal open={pipelineModalOpen} onClose={() => setPipelineModalOpen(false)} />
     </div>
   );
 };

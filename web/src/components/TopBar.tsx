@@ -3,6 +3,7 @@ import React from 'react';
 interface TopBarProps {
   canCreateArticle: boolean;
   loading: boolean;
+  onOpenPipelineModal: () => void;
   onOpenWorkspaceModal: () => void;
   onOpenNewArticle: () => void;
   onRefresh: () => void;
@@ -11,6 +12,7 @@ interface TopBarProps {
 export const TopBar: React.FC<TopBarProps> = ({
   canCreateArticle,
   loading,
+  onOpenPipelineModal,
   onOpenWorkspaceModal,
   onOpenNewArticle,
   onRefresh,
@@ -25,6 +27,29 @@ export const TopBar: React.FC<TopBarProps> = ({
       </div>
 
       <div className="top-bar-actions">
+        <button
+          type="button"
+          className="btn btn-ghost btn-sm top-bar-pipeline-btn"
+          onClick={onOpenPipelineModal}
+          title="查看 6 阶段写作流水线"
+        >
+          <svg
+            width="14"
+            height="14"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <circle cx="12" cy="12" r="10" />
+            <line x1="12" y1="16" x2="12" y2="12" />
+            <line x1="12" y1="8" x2="12.01" y2="8" />
+          </svg>
+          <span>写作流水线</span>
+        </button>
         <button
           type="button"
           className="top-bar-icon-btn"

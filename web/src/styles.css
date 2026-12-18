@@ -147,6 +147,17 @@ textarea {
   flex-wrap: wrap;
 }
 
+.top-bar-pipeline-btn {
+  color: var(--text-secondary);
+  font-weight: 500;
+  gap: 5px;
+}
+
+.top-bar-pipeline-btn:hover:not(:disabled) {
+  color: var(--accent-text);
+  background: var(--accent-soft);
+}
+
 .top-bar-icon-btn {
   display: inline-flex;
   align-items: center;
@@ -703,59 +714,25 @@ textarea {
   gap: 10px;
 }
 
-/* Collapsible Methodology Pipeline */
-.pipeline-card {
-  border-radius: 10px;
-  border: 1px solid var(--border-primary);
-  background: var(--surface-card);
-  overflow: hidden;
+/* Methodology Pipeline Modal */
+.pipeline-modal-card {
+  max-width: 760px;
 }
 
-.pipeline-toggle {
-  width: 100%;
-  border: none;
-  background: transparent;
-  padding: 10px 16px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  cursor: pointer;
-  text-align: left;
-  transition: background 0.14s ease;
-}
-
-.pipeline-toggle:hover {
-  background: var(--surface-hover);
-}
-
-.pipeline-toggle-left {
+.pipeline-modal-heading {
   display: flex;
   align-items: center;
   gap: 10px;
-  min-width: 0;
+  flex-wrap: wrap;
 }
 
-.pipeline-title {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--text-primary);
-  white-space: nowrap;
-}
-
-.pipeline-mini-chain {
+.pipeline-modal-chain {
   font-size: 12px;
   color: var(--text-tertiary);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.pipeline-toggle-right {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  flex-shrink: 0;
+  padding: 6px 10px;
+  border-radius: 7px;
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-secondary);
 }
 
 .pipeline-tagline {
@@ -768,32 +745,10 @@ textarea {
   white-space: nowrap;
 }
 
-.pipeline-toggle-label {
-  font-size: 12px;
-  color: var(--text-secondary);
-}
-
-.pipeline-chevron {
-  color: var(--text-tertiary);
-  transition: transform 0.18s ease;
-}
-
-.pipeline-chevron.open {
-  transform: rotate(180deg);
-}
-
-.pipeline-body {
-  padding: 14px 16px;
-  border-top: 1px solid var(--border-secondary);
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
 .pipeline-flow {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 12px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
 }
 
 .pipeline-node {
@@ -805,19 +760,6 @@ textarea {
   display: flex;
   flex-direction: column;
   gap: 6px;
-}
-
-@media (min-width: 981px) {
-  .pipeline-node:not(:last-child)::after {
-    content: '→';
-    position: absolute;
-    right: -11px;
-    top: 50%;
-    transform: translateY(-50%);
-    font-size: 11px;
-    color: var(--text-tertiary);
-    pointer-events: none;
-  }
 }
 
 .pipeline-node-head {
@@ -2519,15 +2461,6 @@ mark.as-anno-mark.pending {
 }
 
 /* Responsive adjustments for aux_pane side panel */
-@media (max-width: 980px) {
-  .pipeline-flow {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-  .pipeline-tagline {
-    display: none;
-  }
-}
-
 @media (max-width: 860px) {
   .momentum-dashboard {
     grid-template-columns: 1fr;
@@ -2542,8 +2475,11 @@ mark.as-anno-mark.pending {
   .pipeline-flow {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .pipeline-mini-chain {
-    display: none;
+}
+
+@media (max-width: 440px) {
+  .pipeline-flow {
+    grid-template-columns: 1fr;
   }
 }
 
