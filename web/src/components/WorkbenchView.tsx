@@ -860,7 +860,7 @@ export const WorkbenchView: React.FC<WorkbenchViewProps> = ({
                     }}
                     placeholder={
                       stage === '01'
-                        ? '在这里用纯 Markdown 记录选题灵感、核心论点与大纲...'
+                        ? '围绕标题简要展开：核心观点、写作动机或灵感记录...'
                         : stage === '02'
                           ? '开始写作你的人类完整初稿（02-draft.md）...'
                           : stage === '04'

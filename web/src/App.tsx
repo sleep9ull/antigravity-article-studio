@@ -308,18 +308,12 @@ export const App: React.FC = () => {
 
   const handleCreateArticle = async (input: {
     title: string;
-    tags: string[];
-    angle: string;
-    audience: string;
     topicNotes: string;
   }) => {
     setBusy(true);
     try {
       const res = await callTool<{ detail?: ArticleDetail }>('app_create_article', {
         title: input.title,
-        tags: input.tags,
-        angle: input.angle,
-        audience: input.audience,
         topic_notes: input.topicNotes,
       });
       if (res?.detail) {

@@ -1032,19 +1032,11 @@ export function createArticle(
   const audience = (input.audience ?? '').trim();
   const notes = (input.topicNotes ?? '').trim();
 
-  const bodyLines = [
-    `# ${title}`,
-    '',
-    '## 核心观点 / 选题切入点',
-    angle || '- ',
-    '',
-    '## 目标读者与阅读收益',
-    audience || '- ',
-    '',
-    '## 初步大纲',
-    notes || '1. \n2. \n3. ',
-    '',
-  ];
+  const sections: string[] = [];
+  if (angle) sections.push(`## 核心观点\n${angle}`);
+  if (audience) sections.push(`## 目标读者\n${audience}`);
+  if (notes) sections.push(notes);
+  const topicBody = sections.length > 0 ? `${sections.join('\n\n')}\n` : '';
 
   const topicContent = serializeFrontmatter(
     {
@@ -1057,7 +1049,7 @@ export function createArticle(
       audience,
       summary: '',
     },
-    bodyLines.join('\n'),
+    topicBody,
   );
 
   writeFileSync(join(folderPath, '01-topic.md'), topicContent, 'utf8');
