@@ -554,7 +554,22 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                           setOpenMenuArticleId((cur) => (cur === art.id ? null : art.id));
                         }}
                       >
-                        打开 <span className="action-menu-caret">▾</span>
+                        打开
+                        <span className="action-menu-caret" aria-hidden="true">
+                          <svg
+                            width="12"
+                            height="12"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="2.2"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                          >
+                            <path d="M7 17L17 7" />
+                            <path d="M9 7h8v8" />
+                          </svg>
+                        </span>
                       </button>
                       {isMenuOpen && (
                         <div className="action-menu-popover" role="menu">

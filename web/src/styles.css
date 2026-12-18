@@ -532,7 +532,7 @@ textarea {
 
 .article-row {
   display: grid;
-  grid-template-columns: minmax(0, 1.8fr) auto auto auto;
+  grid-template-columns: minmax(0, 1.8fr) auto 88px auto;
   align-items: center;
   gap: 14px;
   padding: 12px 14px;
@@ -629,6 +629,7 @@ textarea {
 }
 
 .article-metrics {
+  width: 88px;
   text-align: right;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -662,8 +663,9 @@ textarea {
 }
 
 .action-menu-caret {
-  font-size: 10px;
-  opacity: 0.7;
+  display: inline-flex;
+  align-items: center;
+  opacity: 0.72;
 }
 
 .action-menu-popover {
@@ -1710,6 +1712,7 @@ mark.as-anno-mark.pending {
     gap: 8px;
   }
   .article-metrics {
+    width: auto;
     text-align: left;
   }
   .workbench-workspace {
