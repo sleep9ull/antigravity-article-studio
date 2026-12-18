@@ -32,8 +32,8 @@ interface OverviewViewProps {
 const STATUS_LABELS: Record<string, string> = {
   topic: '01 选题',
   draft: '02 初稿',
-  reviewing: '03 审核中',
-  polished: '03 AI 审核稿',
+  reviewing: '03 结对审查中',
+  polished: '03 结对审查',
   final: '04 定稿',
   published: '已发布',
 };
@@ -61,7 +61,7 @@ const PIPELINE_STAGES: Array<{
   },
   {
     num: '03',
-    title: 'AI 审核稿',
+    title: '结对审查',
     role: '先打批注 · 再重组',
     roleType: 'collab',
     desc: 'AI 先按 5 条红线挑刺打批注，你裁决后再反平滑分叉改稿。',
@@ -332,7 +332,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
           <div>
             <h1 className="onboarding-title">欢迎使用 Article Studio</h1>
             <p className="onboarding-subtitle">
-              文章默认保存在插件本地目录即可开箱写作，也可随时选择 Obsidian 文件夹作为文档库，覆盖「01 选题 → 02 初稿 → 03 AI 审核稿 → 04 定稿 → 05 衍生稿 → 06 平台发布」全流程。
+              文章默认保存在插件本地目录即可开箱写作，也可随时选择 Obsidian 文件夹作为文档库，覆盖「01 选题 → 02 初稿 → 03 结对审查 → 04 定稿 → 05 衍生稿 → 06 平台发布」全流程。
             </p>
           </div>
 
@@ -566,7 +566,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             <div className="pipeline-toggle-left">
               <span className="pipeline-title">写作流水线</span>
               <span className="pipeline-mini-chain">
-                01 选题 → 02 初稿 → 03 AI 审核 → 04 定稿 → 05 衍生 → 06 平台
+                01 选题 → 02 初稿 → 03 结对审查 → 04 定稿 → 05 衍生 → 06 平台
               </span>
             </div>
             <div className="pipeline-toggle-right">
@@ -618,7 +618,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                 ['all', '全部', stats.totalArticles],
                 ['topic', '01 选题', stats.stageCounts.topic],
                 ['draft', '02 初稿', stats.stageCounts.draft],
-                ['polished', '03 审核', stats.stageCounts.polished],
+                ['polished', '03 结对审查', stats.stageCounts.polished],
                 ['final', '04 定稿', stats.stageCounts.final],
                 ['derivatives', '05 衍生', stats.stageCounts.derivatives],
                 ['outputs', '06 平台', stats.stageCounts.outputs],
@@ -760,7 +760,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                         type="button"
                         className={`stage-dot ${art.stages.polished ? 'done' : art.stages.review ? 'active' : ''}`}
                         onClick={() => onOpenArticle(art.id, '03')}
-                        title={`03 AI 审核稿 (${art.wordCounts.polished} 字)`}
+                        title={`03 结对审查 (${art.wordCounts.polished} 字)`}
                       >
                         03
                       </button>

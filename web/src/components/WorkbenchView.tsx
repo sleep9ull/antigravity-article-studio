@@ -542,7 +542,7 @@ export const WorkbenchView: React.FC<WorkbenchViewProps> = ({
   const stage6SourceOptions = useMemo(() => {
     const candidates: Array<{ file: string; label: string }> = [
       { file: '04-final.md', label: '04 定稿' },
-      { file: '03-polished.md', label: '03 AI 审核稿' },
+      { file: '03-polished.md', label: '03 结对审查' },
       ...derivativeFiles.map((d) => ({ file: d.file, label: d.label })),
       { file: '02-draft.md', label: '02 初稿' },
     ];
@@ -650,7 +650,7 @@ export const WorkbenchView: React.FC<WorkbenchViewProps> = ({
               >
                 <span className="step-tab-label">
                   <span className="step-num">03</span>
-                  <span>AI 审核稿</span>
+                  <span>结对审查</span>
                 </span>
                 <span className="step-meta">
                   {runningJob &&
@@ -911,7 +911,7 @@ export const WorkbenchView: React.FC<WorkbenchViewProps> = ({
                 style={{ width: '100%' }}
                 onClick={() => void handleSwitchStage('03')}
               >
-                进入 03 AI 审核稿 →
+                进入 03 结对审查 →
               </button>
             )}
 
@@ -955,7 +955,7 @@ export const WorkbenchView: React.FC<WorkbenchViewProps> = ({
                       )
                     }
                   >
-                    从 03 审核稿导入定稿
+                    从 03 结对审查导入定稿
                   </button>
                 )}
                 {!hasFinalContent && hasDraftContent && (
@@ -1287,7 +1287,7 @@ export const WorkbenchView: React.FC<WorkbenchViewProps> = ({
                         stage === '02'
                           ? '开始写作你的人类完整初稿（02-draft.md）...'
                           : stage === '04'
-                            ? '这里保存文章的最终定稿（04-final.md），可从左侧「03 审核稿」直接导入或手动精修...'
+                            ? '这里保存文章的最终定稿（04-final.md），可从左侧「03 结对审查」直接导入或手动精修...'
                             : stage === '05'
                               ? `开始编辑 ${selectedDerivativeFile}...`
                               : `这里显示「${activePlatformDef.label}」平台发布稿（${activePlatformDef.file}），点击左侧生成或直接微调...`

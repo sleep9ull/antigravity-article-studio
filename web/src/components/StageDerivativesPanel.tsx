@@ -143,7 +143,7 @@ export const StageDerivativesSidebarControls: React.FC<StageDerivativesSidebarCo
               基于 04 定稿 {!hasFinal ? '(暂无)' : ''}
             </option>
             <option value="03-polished.md" disabled={!hasPolished}>
-              基于 03 AI 审核稿 {!hasPolished ? '(暂无)' : ''}
+              基于 03 结对审查 {!hasPolished ? '(暂无)' : ''}
             </option>
             <option value="02-draft.md" disabled={!hasDraft}>
               基于 02 初稿 {!hasDraft ? '(暂无)' : ''}
@@ -339,7 +339,7 @@ export const StageDerivativesSidebarControls: React.FC<StageDerivativesSidebarCo
                   04-final.md (定稿) {!hasFinal ? '- 暂无内容' : ''}
                 </option>
                 <option value="03-polished.md" disabled={!hasPolished}>
-                  03-polished.md (AI 审核稿) {!hasPolished ? '- 暂无内容' : ''}
+                  03-polished.md (结对审查) {!hasPolished ? '- 暂无内容' : ''}
                 </option>
                 <option value="02-draft.md" disabled={!hasDraft}>
                   02-draft.md (人类初稿) {!hasDraft ? '- 暂无内容' : ''}
