@@ -294,8 +294,26 @@ export const App: React.FC = () => {
       if (res && !res.cancelled && res.overview) {
         setOverview(res.overview);
         setActiveArticle(null);
-        showBanner('success', `已将 Obsidian 工作文件夹设为 ${res.overview.workspaceDir}`);
+        showBanner('success', `已将工作文件夹设为 ${res.overview.workspaceDir}`);
       }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handlePickNativePath = async (): Promise<{
+    path: string;
+    isObsidian: boolean;
+  } | null> => {
+    setBusy(true);
+    try {
+      const res = await callTool<{
+        cancelled?: boolean;
+        path?: string;
+        isObsidian?: boolean;
+      }>('app_pick_workspace_dir', { apply: false });
+      if (!res || res.cancelled || !res.path) return null;
+      return { path: res.path, isObsidian: Boolean(res.isObsidian) };
     } finally {
       setBusy(false);
     }
@@ -823,7 +841,7 @@ export const App: React.FC = () => {
         detectedVaults={overview.detectedVaults}
         busy={busy}
         onClose={() => setWorkspaceModalOpen(false)}
-        onPickNative={handlePickNativeWorkspace}
+        onPickNativePath={handlePickNativePath}
         onSelectPath={handleSelectWorkspacePath}
         onUpdateModel={handleUpdateModel}
       />

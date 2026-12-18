@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import type { AiModelAlias, ObsidianVaultCandidate } from '../types';
 
 type SettingsTab = 'storage' | 'model';
-type StorageMode = 'default' | 'obsidian' | 'custom';
+type StorageMode = 'default' | 'custom';
 
 interface WorkspaceModalProps {
   open: boolean;
@@ -13,7 +13,7 @@ interface WorkspaceModalProps {
   detectedVaults: ObsidianVaultCandidate[];
   busy: boolean;
   onClose: () => void;
-  onPickNative: () => Promise<void>;
+  onPickNativePath: () => Promise<{ path: string; isObsidian: boolean } | null>;
   onSelectPath: (dirPath: string, createIfMissing: boolean) => Promise<void>;
   onUpdateModel: (model: AiModelAlias) => Promise<void>;
 }
@@ -40,23 +40,16 @@ function stripTrailingSlashes(p: string): string {
   return p.replace(/\/+$/, '');
 }
 
-function detectStorageMode(
-  workspaceDir: string,
-  isDefaultWorkspace: boolean,
+function matchesDetectedVault(
+  dirPath: string,
   detectedVaults: ObsidianVaultCandidate[],
-): StorageMode {
-  if (isDefaultWorkspace) return 'default';
-  const normalizedWs = stripTrailingSlashes(workspaceDir.trim());
-  if (
-    normalizedWs &&
-    detectedVaults.some((v) => {
-      const vp = stripTrailingSlashes(v.path.trim());
-      return Boolean(vp) && (normalizedWs === vp || normalizedWs.startsWith(`${vp}/`));
-    })
-  ) {
-    return 'obsidian';
-  }
-  return 'custom';
+): boolean {
+  const normalized = stripTrailingSlashes(dirPath.trim());
+  if (!normalized) return false;
+  return detectedVaults.some((v) => {
+    const vp = stripTrailingSlashes(v.path.trim());
+    return Boolean(vp) && (normalized === vp || normalized.startsWith(`${vp}/`));
+  });
 }
 
 export const WorkspaceModal: React.FC<WorkspaceModalProps> = ({
@@ -68,14 +61,18 @@ export const WorkspaceModal: React.FC<WorkspaceModalProps> = ({
   detectedVaults,
   busy,
   onClose,
-  onPickNative,
+  onPickNativePath,
   onSelectPath,
   onUpdateModel,
 }) => {
-  const activeMode = detectStorageMode(workspaceDir, isDefaultWorkspace, detectedVaults);
+  const activeMode: StorageMode = isDefaultWorkspace ? 'default' : 'custom';
 
   const [activeTab, setActiveTab] = useState<SettingsTab>('storage');
   const [storageMode, setStorageMode] = useState<StorageMode>(activeMode);
+  const [pendingCustomPath, setPendingCustomPath] = useState<string>(() =>
+    isDefaultWorkspace ? '' : workspaceDir,
+  );
+  const [pendingCustomObsidian, setPendingCustomObsidian] = useState<boolean | null>(null);
   const [model, setModel] = useState<AiModelAlias>(defaultModel);
 
   useEffect(() => {
@@ -87,14 +84,29 @@ export const WorkspaceModal: React.FC<WorkspaceModalProps> = ({
 
   useEffect(() => {
     if (!open) return;
-    setStorageMode(detectStorageMode(workspaceDir, isDefaultWorkspace, detectedVaults));
-  }, [open, workspaceDir, isDefaultWorkspace, detectedVaults]);
+    setStorageMode(isDefaultWorkspace ? 'default' : 'custom');
+    setPendingCustomPath(isDefaultWorkspace ? '' : workspaceDir);
+    setPendingCustomObsidian(null);
+  }, [open, workspaceDir, isDefaultWorkspace]);
 
   useEffect(() => {
     setModel(defaultModel);
   }, [defaultModel]);
 
   if (!open) return null;
+
+  const trimmedCustomPath = pendingCustomPath.trim();
+  const displayPathForObsidianCheck =
+    trimmedCustomPath || (!isDefaultWorkspace ? workspaceDir.trim() : '');
+  const isCustomObsidian =
+    Boolean(displayPathForObsidianCheck) &&
+    (pendingCustomObsidian !== null
+      ? pendingCustomObsidian
+      : matchesDetectedVault(displayPathForObsidianCheck, detectedVaults));
+  const canApplyCustom =
+    Boolean(trimmedCustomPath) &&
+    (isDefaultWorkspace ||
+      stripTrailingSlashes(trimmedCustomPath) !== stripTrailingSlashes(workspaceDir.trim()));
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
@@ -180,53 +192,7 @@ export const WorkspaceModal: React.FC<WorkspaceModalProps> = ({
               )}
             </div>
 
-            {/* 2. Obsidian 目录 */}
-            <div className={`settings-option-card ${storageMode === 'obsidian' ? 'selected' : ''}`}>
-              <button
-                type="button"
-                role="radio"
-                aria-checked={storageMode === 'obsidian'}
-                className="settings-option-header"
-                onClick={() => setStorageMode('obsidian')}
-              >
-                <span className="settings-radio-dot" aria-hidden="true" />
-                <span className="settings-option-head-text">
-                  <span className="settings-option-title-row">
-                    <span className="settings-option-title">2. Obsidian 目录</span>
-                    {activeMode === 'obsidian' && (
-                      <span className="settings-active-pill">当前使用</span>
-                    )}
-                  </span>
-                  <span className="settings-option-desc">
-                    将文章直接保存在本地 Obsidian Vault 或其写作子目录中。
-                  </span>
-                </span>
-              </button>
-
-              {storageMode === 'obsidian' && (
-                <div className="settings-option-body">
-                  {activeMode === 'obsidian' && workspaceDir && (
-                    <div className="settings-path-box">{workspaceDir}</div>
-                  )}
-
-                  <div style={{ display: 'flex', justifyContent: 'flex-start' }}>
-                    <button
-                      type="button"
-                      className="btn btn-sm"
-                      disabled={busy}
-                      onClick={async () => {
-                        await onPickNative();
-                        onClose();
-                      }}
-                    >
-                      在 Finder 中选择 Obsidian 目录…
-                    </button>
-                  </div>
-                </div>
-              )}
-            </div>
-
-            {/* 3. 用户指定目录 */}
+            {/* 2. 自定义本地目录 */}
             <div className={`settings-option-card ${storageMode === 'custom' ? 'selected' : ''}`}>
               <button
                 type="button"
@@ -238,33 +204,64 @@ export const WorkspaceModal: React.FC<WorkspaceModalProps> = ({
                 <span className="settings-radio-dot" aria-hidden="true" />
                 <span className="settings-option-head-text">
                   <span className="settings-option-title-row">
-                    <span className="settings-option-title">3. 用户指定目录</span>
+                    <span className="settings-option-title-group">
+                      <span className="settings-option-title">2. 自定义本地目录</span>
+                      {isCustomObsidian && (
+                        <span className="settings-obsidian-tag">Obsidian</span>
+                      )}
+                    </span>
                     {activeMode === 'custom' && (
                       <span className="settings-active-pill">当前使用</span>
                     )}
                   </span>
                   <span className="settings-option-desc">
-                    选择本机任意文件夹作为文章存放路径。
+                    选择本机任意文件夹作为文章存放路径（支持 Obsidian Vault）。
                   </span>
                 </span>
               </button>
 
               {storageMode === 'custom' && (
                 <div className="settings-option-body">
-                  {activeMode === 'custom' && workspaceDir && (
-                    <div className="settings-path-box">{workspaceDir}</div>
-                  )}
-                  <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                  <div className="settings-path-box">
+                    {trimmedCustomPath || (
+                      <span style={{ color: 'var(--text-tertiary)' }}>
+                        尚未选择文件夹，请点击下方按钮在 Finder 中选择
+                      </span>
+                    )}
+                  </div>
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 8,
+                      flexWrap: 'wrap',
+                    }}
+                  >
                     <button
                       type="button"
                       className="btn btn-sm"
                       disabled={busy}
                       onClick={async () => {
-                        await onPickNative();
-                        onClose();
+                        const picked = await onPickNativePath();
+                        if (picked) {
+                          setPendingCustomPath(picked.path);
+                          setPendingCustomObsidian(picked.isObsidian);
+                        }
                       }}
                     >
                       在 Finder 中选择文件夹…
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-primary btn-sm"
+                      disabled={busy || !canApplyCustom}
+                      onClick={async () => {
+                        await onSelectPath(trimmedCustomPath, false);
+                        onClose();
+                      }}
+                    >
+                      按当前路径作为工作区
                     </button>
                   </div>
                 </div>

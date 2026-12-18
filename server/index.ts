@@ -531,24 +531,47 @@ server.registerTool(
   },
 );
 
+function isObsidianDirPath(targetDir: string): boolean {
+  let cur = resolve(targetDir);
+  for (;;) {
+    if (existsSync(join(cur, '.obsidian'))) return true;
+    const parent = dirname(cur);
+    if (parent === cur) break;
+    cur = parent;
+  }
+  return false;
+}
+
 server.registerTool(
   'app_pick_workspace_dir',
   {
     title: 'App Pick Workspace Directory',
     description: 'Internal UI tool: open native macOS folder picker.',
-    inputSchema: {},
+    inputSchema: {
+      apply: z.boolean().optional(),
+    },
     _meta: APP_ONLY_META,
   },
-  async () => {
+  async (args) => {
     try {
       const res = await pickWorkspaceDirMac();
       if (res.cancelled || !res.path) {
         return okResult('Folder selection cancelled.', { cancelled: true });
       }
+      const isObsidian = isObsidianDirPath(res.path);
+      if (args.apply === false) {
+        return okResult(`Selected folder: ${res.path}`, {
+          cancelled: false,
+          path: res.path,
+          isObsidian,
+        });
+      }
       saveConfig(dataDir, { workspaceDir: res.path });
       const payload = buildOverviewPayload(dataDir);
       return okResult(`Workspace set to ${res.path}`, {
         cancelled: false,
+        path: res.path,
+        isObsidian,
         overview: payload,
       });
     } catch (err) {
