@@ -28,6 +28,8 @@ declare const __APP_VERSION__: string;
 const EMPTY_OVERVIEW: StudioOverviewPayload = {
   workspaceDir: '',
   workspaceExists: false,
+  defaultWorkspaceDir: '',
+  isDefaultWorkspace: true,
   defaultModel: 'pro',
   stats: {
     totalArticles: 0,
@@ -683,6 +685,7 @@ export const App: React.FC = () => {
         <OverviewView
           workspaceDir={overview.workspaceDir}
           workspaceExists={overview.workspaceExists}
+          defaultWorkspaceDir={overview.defaultWorkspaceDir}
           stats={overview.stats}
           articles={overview.articles}
           detectedVaults={overview.detectedVaults}
@@ -703,6 +706,8 @@ export const App: React.FC = () => {
       <WorkspaceModal
         open={workspaceModalOpen}
         workspaceDir={overview.workspaceDir}
+        defaultWorkspaceDir={overview.defaultWorkspaceDir}
+        isDefaultWorkspace={overview.isDefaultWorkspace}
         defaultModel={overview.defaultModel}
         detectedVaults={overview.detectedVaults}
         busy={busy}

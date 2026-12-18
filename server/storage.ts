@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import type { AiJobRecord, AiModelAlias, LsEnv, PluginConfig } from './types.js';
 
 const DEFAULT_CONFIG: PluginConfig = {
@@ -19,8 +19,35 @@ export function defaultDataDir(): string {
   return join(homedir(), '.gemini', 'antigravity', 'plugin_data', 'article-studio');
 }
 
+export function defaultWorkspaceDir(dataDir: string): string {
+  return join(dataDir, 'articles');
+}
+
 export function ensureDir(dirPath: string): void {
   mkdirSync(dirPath, { recursive: true });
+}
+
+export function resolveWorkspaceDir(dataDir: string): {
+  workspaceDir: string;
+  defaultWorkspaceDir: string;
+  isDefaultWorkspace: boolean;
+} {
+  const defaultDir = defaultWorkspaceDir(dataDir);
+  const config = loadConfig(dataDir);
+  const configured = config.workspaceDir.trim();
+  if (!configured || resolve(configured) === resolve(defaultDir)) {
+    ensureDir(defaultDir);
+    return {
+      workspaceDir: defaultDir,
+      defaultWorkspaceDir: defaultDir,
+      isDefaultWorkspace: true,
+    };
+  }
+  return {
+    workspaceDir: configured,
+    defaultWorkspaceDir: defaultDir,
+    isDefaultWorkspace: false,
+  };
 }
 
 function writeJsonAtomic(filePath: string, payload: unknown, mode = 0o600): void {

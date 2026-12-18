@@ -38,10 +38,12 @@ import {
 } from './obsidian.js';
 import {
   defaultDataDir,
+  defaultWorkspaceDir,
   ensureDir,
   listJobs,
   loadConfig,
   readLsEnv,
+  resolveWorkspaceDir,
   saveConfig,
   upsertAiJob,
 } from './storage.js';
@@ -141,21 +143,25 @@ function buildOverviewPayload(
   initialTarget?: StudioOverviewPayload['initialTarget'],
 ): StudioOverviewPayload {
   const config = loadConfig(dataDir);
+  const { workspaceDir, defaultWorkspaceDir: defaultWs, isDefaultWorkspace } =
+    resolveWorkspaceDir(dataDir);
   const workspaceExists = Boolean(
-    config.workspaceDir &&
-      existsSync(config.workspaceDir) &&
-      statSync(config.workspaceDir).isDirectory(),
+    workspaceDir &&
+      existsSync(workspaceDir) &&
+      statSync(workspaceDir).isDirectory(),
   );
   const { articles, activityMap } = workspaceExists
-    ? scanWorkspace(config.workspaceDir)
+    ? scanWorkspace(workspaceDir)
     : { articles: [], activityMap: new Map() };
   const stats = buildOverviewStats(articles, activityMap);
   const detectedVaults = detectObsidianVaults();
   const activeJobs = listJobs(dataDir).filter((j) => j.status === 'running');
 
   return {
-    workspaceDir: config.workspaceDir,
+    workspaceDir,
     workspaceExists,
+    defaultWorkspaceDir: defaultWs,
+    isDefaultWorkspace,
     defaultModel: config.defaultModel,
     stats,
     articles,
@@ -166,15 +172,15 @@ function buildOverviewPayload(
 }
 
 function formatOverviewText(payload: StudioOverviewPayload): string {
-  if (!payload.workspaceDir) {
-    return 'Article Studio is ready. No Obsidian workspace folder is selected yet — choose one in the Article Studio panel.';
-  }
   if (!payload.workspaceExists) {
-    return `Configured Obsidian workspace folder does not exist: ${payload.workspaceDir}`;
+    return `Configured workspace folder does not exist: ${payload.workspaceDir}`;
   }
   const { stats, articles } = payload;
+  const scopeLabel = payload.isDefaultWorkspace
+    ? `local plugin storage: ${payload.workspaceDir}`
+    : payload.workspaceDir;
   const lines = [
-    `Article Studio (${payload.workspaceDir}) — ${stats.totalArticles} article(s), ${stats.totalWords} words total (~${stats.totalReadingMinutes} min read), ${stats.totalDerivatives} derivative(s), ${stats.totalOutputs} output(s).`,
+    `Article Studio (${scopeLabel}) — ${stats.totalArticles} article(s), ${stats.totalWords} words total (~${stats.totalReadingMinutes} min read), ${stats.totalDerivatives} derivative(s), ${stats.totalOutputs} output(s).`,
   ];
   for (const a of articles.slice(0, 15)) {
     const flags = [
@@ -196,14 +202,11 @@ function formatOverviewText(payload: StudioOverviewPayload): string {
 }
 
 function requireWorkspaceDir(dataDir: string): string {
-  const config = loadConfig(dataDir);
-  if (!config.workspaceDir) {
-    throw new Error('No Obsidian workspace folder configured. Open Article Studio settings to pick one first.');
+  const { workspaceDir } = resolveWorkspaceDir(dataDir);
+  if (!existsSync(workspaceDir) || !statSync(workspaceDir).isDirectory()) {
+    throw new Error(`Configured workspace folder does not exist: ${workspaceDir}`);
   }
-  if (!existsSync(config.workspaceDir) || !statSync(config.workspaceDir).isDirectory()) {
-    throw new Error(`Configured Obsidian workspace folder does not exist: ${config.workspaceDir}`);
-  }
-  return config.workspaceDir;
+  return workspaceDir;
 }
 
 const { dataDir, htmlPath, pluginRoot } = parseCliArgs(process.argv.slice(2));
@@ -221,7 +224,8 @@ server.registerResource(
   APP_URI,
   {
     title: 'Article Studio',
-    description: 'Obsidian-backed 4-stage Markdown writing studio and editorial overview',
+    description:
+      'Markdown-first 6-stage writing studio with local plugin storage and optional Obsidian Vault support',
     mimeType: APP_MIME,
     _meta: {
       ui: {
@@ -437,7 +441,8 @@ server.registerTool(
   'app_set_workspace',
   {
     title: 'App Set Workspace',
-    description: 'Internal UI tool: configure the Obsidian workspace folder.',
+    description:
+      'Internal UI tool: configure the article storage directory (default plugin folder, local folder, or Obsidian vault).',
     inputSchema: {
       workspace_dir: z.string(),
       create_if_missing: z.boolean().optional(),
@@ -446,7 +451,19 @@ server.registerTool(
   },
   async (args) => {
     try {
-      const resolved = resolveUserPath(args.workspace_dir);
+      const defaultWs = defaultWorkspaceDir(dataDir);
+      const rawInput = args.workspace_dir.trim();
+      if (!rawInput || resolveUserPath(rawInput) === resolve(defaultWs)) {
+        ensureDir(defaultWs);
+        saveConfig(dataDir, { workspaceDir: '' });
+        const payload = buildOverviewPayload(dataDir);
+        return okResult(
+          `Workspace set to default plugin directory (${defaultWs})`,
+          payload as unknown as Record<string, unknown>,
+        );
+      }
+
+      const resolved = resolveUserPath(rawInput);
       if (!existsSync(resolved)) {
         if (args.create_if_missing) {
           mkdirSync(resolved, { recursive: true });

@@ -4,6 +4,8 @@ import type { AiModelAlias, ObsidianVaultCandidate } from '../types';
 interface WorkspaceModalProps {
   open: boolean;
   workspaceDir: string;
+  defaultWorkspaceDir: string;
+  isDefaultWorkspace: boolean;
   defaultModel: AiModelAlias;
   detectedVaults: ObsidianVaultCandidate[];
   busy: boolean;
@@ -16,6 +18,8 @@ interface WorkspaceModalProps {
 export const WorkspaceModal: React.FC<WorkspaceModalProps> = ({
   open,
   workspaceDir,
+  defaultWorkspaceDir,
+  isDefaultWorkspace,
   defaultModel,
   detectedVaults,
   busy,
@@ -49,15 +53,42 @@ export const WorkspaceModal: React.FC<WorkspaceModalProps> = ({
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal-card" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
-          <h2 className="modal-title">Obsidian 工作文件夹与 AI 设置</h2>
+          <h2 className="modal-title">文档库与 AI 设置</h2>
           <button type="button" className="btn btn-ghost btn-sm" onClick={onClose}>
             关闭
           </button>
         </div>
 
+        <div className="vault-box">
+          <div className="vault-header">
+            <span className="field-label">当前文档保存位置</span>
+            <span className="tag-badge">
+              {isDefaultWorkspace ? '插件默认本地目录' : '自定义 / Obsidian 目录'}
+            </span>
+          </div>
+          <div style={{ fontSize: 12, color: 'var(--text-secondary)', wordBreak: 'break-all' }}>
+            {workspaceDir || defaultWorkspaceDir || '—'}
+          </div>
+          {!isDefaultWorkspace && defaultWorkspaceDir && (
+            <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+              <button
+                type="button"
+                className="btn btn-sm"
+                disabled={busy}
+                onClick={async () => {
+                  await onSelectPath(defaultWorkspaceDir, true);
+                  onClose();
+                }}
+              >
+                恢复使用插件默认目录
+              </button>
+            </div>
+          )}
+        </div>
+
         <div className="field-group">
-          <div className="field-label">从系统选择 Obsidian 文件夹</div>
-          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+          <div className="field-label">选择本地文件夹或 Obsidian 目录（可选）</div>
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
             <button
               type="button"
               className="btn btn-primary"
@@ -70,14 +101,14 @@ export const WorkspaceModal: React.FC<WorkspaceModalProps> = ({
               在 Finder 中选择文件夹…
             </button>
             <span style={{ fontSize: 12, color: 'var(--text-tertiary)' }}>
-              推荐使用 Obsidian Vault 内的专属写作子目录
+              默认保存在插件本地目录，也可随时切换至 Obsidian Vault 文件夹
             </span>
           </div>
         </div>
 
         {detectedVaults.length > 0 && (
           <div className="field-group">
-            <div className="field-label">已检测到的 Obsidian Vault 与子目录</div>
+            <div className="field-label">已检测到的 Obsidian Vault（可选）</div>
             <div className="vault-list">
               {detectedVaults.map((vault) => (
                 <div key={vault.id} className="vault-box">
@@ -156,7 +187,7 @@ export const WorkspaceModal: React.FC<WorkspaceModalProps> = ({
 
         <div className="field-group">
           <label className="field-label" htmlFor="ws-ai-model">
-            第 03/04 步默认 AI 模型
+            默认 AI 模型
           </label>
           <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
             <select

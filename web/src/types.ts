@@ -163,6 +163,8 @@ export interface OverviewStats {
 export interface StudioOverviewPayload {
   workspaceDir: string;
   workspaceExists: boolean;
+  defaultWorkspaceDir: string;
+  isDefaultWorkspace: boolean;
   defaultModel: AiModelAlias;
   stats: OverviewStats;
   articles: ArticleSummary[];

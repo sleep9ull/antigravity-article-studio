@@ -203,13 +203,31 @@ test('MCP stdio E2E: resource, entrypoints, tool calls, and 02-draft protection'
 
     const emptyOpen = await client.callTool({ name: 'open_article_studio', arguments: {} });
     assert.notEqual(emptyOpen.isError, true);
+    const defaultOverviewSc = emptyOpen.structuredContent as {
+      workspaceDir: string;
+      defaultWorkspaceDir: string;
+      workspaceExists: boolean;
+      isDefaultWorkspace: boolean;
+    };
+    const expectedDefaultWs = join(dataDir, 'articles');
+    assert.equal(defaultOverviewSc.workspaceExists, true);
+    assert.equal(defaultOverviewSc.isDefaultWorkspace, true);
+    assert.equal(defaultOverviewSc.workspaceDir, expectedDefaultWs);
+    assert.equal(defaultOverviewSc.defaultWorkspaceDir, expectedDefaultWs);
+    assert.equal(existsSync(expectedDefaultWs), true);
 
-    // 3. Configure workspace & create article
+    // 3. Configure custom workspace & create article
     const setWsRes = await client.callTool({
       name: 'app_set_workspace',
       arguments: { workspace_dir: workspace },
     });
     assert.notEqual(setWsRes.isError, true);
+    const customWsSc = setWsRes.structuredContent as {
+      workspaceDir: string;
+      isDefaultWorkspace: boolean;
+    };
+    assert.equal(customWsSc.workspaceDir, workspace);
+    assert.equal(customWsSc.isDefaultWorkspace, false);
 
     const createRes = await client.callTool({
       name: 'app_create_article',
@@ -416,6 +434,21 @@ test('MCP stdio E2E: resource, entrypoints, tool calls, and 02-draft protection'
       assert.ok(outSc.prompt?.includes(expectedFile));
       assert.ok(outSc.prompt?.includes('04-final.md'));
     }
+
+    // 8. Reset workspace back to built-in plugin default directory
+    const resetWsRes = await client.callTool({
+      name: 'app_set_workspace',
+      arguments: { workspace_dir: '' },
+    });
+    assert.notEqual(resetWsRes.isError, true);
+    const resetWsSc = resetWsRes.structuredContent as {
+      workspaceDir: string;
+      workspaceExists: boolean;
+      isDefaultWorkspace: boolean;
+    };
+    assert.equal(resetWsSc.workspaceExists, true);
+    assert.equal(resetWsSc.isDefaultWorkspace, true);
+    assert.equal(resetWsSc.workspaceDir, expectedDefaultWs);
   } finally {
     await client.close();
   }

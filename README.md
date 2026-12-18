@@ -1,6 +1,6 @@
 # Article Studio
 
-**Article Studio** is an Antigravity MCP App plugin that turns a chosen Obsidian folder into a distraction-free, Markdown-first 6-stage editorial and multi-platform publishing workbench.
+**Article Studio** is an Antigravity MCP App plugin that provides a distraction-free, Markdown-first 6-stage editorial and multi-platform publishing workbench. Out of the box, articles are saved inside the plugin's local data directory (`<PLUGIN_DATA>/articles`), and you can optionally point it to any Obsidian Vault folder (or custom local directory) in **设置**.
 
 ```text
 01 选题 (01-topic.md)

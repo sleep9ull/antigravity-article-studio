@@ -9,10 +9,10 @@ description: >-
 
 # Article Studio
 
-Article Studio organizes writing inside a user-selected Obsidian folder using a 6-stage Markdown structure per article:
+Article Studio works out of the box using the plugin's local storage directory (`<PLUGIN_DATA>/articles`) and can optionally be pointed at any local or Obsidian Vault folder, organizing each article in a 6-stage Markdown structure:
 
 ```text
-<obsidian-workspace>/
+<workspace>/   # defaults to <PLUGIN_DATA>/articles, or a user-selected Obsidian folder
 └── YYYY-MM-DD-<slug>/
     ├── 01-topic.md         # YAML frontmatter + topic, angle, audience, outline
     ├── 02-draft.md         # Human-written complete draft (protected)

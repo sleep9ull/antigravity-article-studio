@@ -11,6 +11,7 @@ import type {
 interface OverviewViewProps {
   workspaceDir: string;
   workspaceExists: boolean;
+  defaultWorkspaceDir: string;
   stats: OverviewStats;
   articles: ArticleSummary[];
   detectedVaults: ObsidianVaultCandidate[];
@@ -108,6 +109,7 @@ function preferredOpenPath(article: ArticleSummary): string {
 export const OverviewView: React.FC<OverviewViewProps> = ({
   workspaceDir,
   workspaceExists,
+  defaultWorkspaceDir,
   stats,
   articles,
   detectedVaults,
@@ -188,7 +190,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
           <div>
             <h1 className="onboarding-title">欢迎使用 Article Studio</h1>
             <p className="onboarding-subtitle">
-              选择一个 Obsidian 文件夹作为写作工作区，即可开始「01 选题 → 02 人类初稿 → 03 AI 审阅润色 → 04 英文/衍生稿」全流程写作。
+              文章默认保存在插件本地目录即可开箱写作，也可随时选择 Obsidian 文件夹作为文档库，覆盖「01 选题 → 02 初稿 → 03 AI 审核稿 → 04 定稿 → 05 衍生稿 → 06 平台发布」全流程。
             </p>
           </div>
 
@@ -206,13 +208,23 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
           )}
 
           <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+            {defaultWorkspaceDir && (
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={busy}
+                onClick={() => onSelectWorkspacePath(defaultWorkspaceDir, true)}
+              >
+                使用插件默认本地目录
+              </button>
+            )}
             <button
               type="button"
-              className="btn btn-primary"
+              className={defaultWorkspaceDir ? 'btn' : 'btn btn-primary'}
               disabled={busy}
               onClick={onPickNativeWorkspace}
             >
-              在 Finder 中选择 Obsidian 文件夹…
+              在 Finder 中选择文件夹…
             </button>
           </div>
 
