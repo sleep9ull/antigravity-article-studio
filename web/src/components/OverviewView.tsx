@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import type {
   AiJobRecord,
   ArticleSummary,
+  DailyActivity,
   ObsidianVaultCandidate,
   OverviewSortKey,
   OverviewStageFilter,
@@ -89,11 +90,17 @@ function formatRelativeTime(iso: string): string {
   return formatDateShort(iso);
 }
 
-function getHeatmapLevel(count: number): string {
-  if (count <= 0) return '0';
-  if (count === 1) return '1';
-  if (count === 2) return '2';
-  return '3';
+function getHeatmapLevel(articlesUpdated: number, wordCount: number): string {
+  if (articlesUpdated <= 0 && wordCount <= 0) return '0';
+  if (wordCount >= 2500 || articlesUpdated >= 3) return '4';
+  if (wordCount >= 1000 || articlesUpdated >= 2) return '3';
+  if (wordCount >= 300) return '2';
+  return '1';
+}
+
+function parseLocalIsoDate(dateStr: string): Date {
+  const [y, m, d] = dateStr.split('-').map(Number);
+  return new Date(y, (m || 1) - 1, d || 1);
 }
 
 function preferredOpenPath(article: ArticleSummary): string {
@@ -130,6 +137,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
   const [query, setQuery] = useState('');
   const [sortKey, setSortKey] = useState<OverviewSortKey>('updated');
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [hoveredDay, setHoveredDay] = useState<DailyActivity | null>(null);
   const [activeMenu, setActiveMenu] = useState<{
     articleId: string;
     kind: 'open' | 'more';
@@ -165,6 +173,83 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
     }
     return set;
   }, [activeJobs]);
+
+  const calendarStats = useMemo(() => {
+    const series = stats.activityByDate;
+    const isDayActive = (d: DailyActivity) => d.articlesUpdated > 0 || d.wordCount > 0;
+    let activeDays = 0;
+    for (const day of series) {
+      if (isDayActive(day)) activeDays += 1;
+    }
+
+    let currentStreak = 0;
+    if (series.length > 0) {
+      let idx = series.length - 1;
+      if (!isDayActive(series[idx]) && series.length >= 2 && isDayActive(series[idx - 1])) {
+        idx -= 1;
+      }
+      while (idx >= 0 && isDayActive(series[idx])) {
+        currentStreak += 1;
+        idx -= 1;
+      }
+    }
+
+    const weeks: Array<Array<DailyActivity | null>> = [];
+    const monthLabels: Array<{ col: number; label: string }> = [];
+
+    if (series.length > 0) {
+      const firstDate = parseLocalIsoDate(series[0].date);
+      const mondayOffset = (firstDate.getDay() + 6) % 7;
+      const padded: Array<DailyActivity | null> = [
+        ...Array<null>(mondayOffset).fill(null),
+        ...series,
+      ];
+
+      for (let i = 0; i < padded.length; i += 7) {
+        const col = padded.slice(i, i + 7);
+        while (col.length < 7) col.push(null);
+        weeks.push(col);
+      }
+
+      let lastMonth = -1;
+      let lastShownCol = -4;
+      weeks.forEach((colCells, colIdx) => {
+        const firstReal = colCells.find((c): c is DailyActivity => c !== null);
+        if (!firstReal) return;
+        const firstRealDate = parseLocalIsoDate(firstReal.date);
+        const startMonth = firstRealDate.getMonth() + 1;
+
+        if (colIdx === 0) {
+          lastMonth = startMonth;
+          if (firstRealDate.getDate() <= 15) {
+            monthLabels.push({ col: 0, label: `${startMonth}月` });
+            lastShownCol = 0;
+          }
+          return;
+        }
+
+        for (const cell of colCells) {
+          if (!cell) continue;
+          const m = parseLocalIsoDate(cell.date).getMonth() + 1;
+          if (m !== lastMonth) {
+            lastMonth = m;
+            if (colIdx - lastShownCol >= 3) {
+              monthLabels.push({ col: colIdx, label: `${m}月` });
+              lastShownCol = colIdx;
+            }
+            break;
+          }
+        }
+      });
+    }
+
+    return {
+      weeks,
+      monthLabels,
+      activeDays,
+      currentStreak,
+    };
+  }, [stats.activityByDate]);
 
   const filteredArticles = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -302,68 +387,117 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
   return (
     <div className="main-scroll">
       <div className="container">
-        {/* KPI Row */}
-        <section className="kpi-grid" aria-label="写作统计概览">
-          <div className="kpi-card">
-            <span className="kpi-label">文章总数</span>
-            <span className="kpi-value">{stats.totalArticles} 篇</span>
-            <span className="kpi-sub">已发布 {stats.stageCounts.published} 篇</span>
-          </div>
-          <div className="kpi-card">
-            <span className="kpi-label">主稿总字数</span>
-            <span className="kpi-value">{stats.totalWords.toLocaleString()}</span>
-            <span className="kpi-sub">
-              约 {stats.totalReadingMinutes} 分钟阅读 · 全阶段 {stats.totalAllStageWords.toLocaleString()} 字
-            </span>
-          </div>
-          <div className="kpi-card">
-            <span className="kpi-label">近 30 天活跃产出</span>
-            <span className="kpi-value">{stats.wordsLast30Days.toLocaleString()}</span>
-            <span className="kpi-sub">近 30 天更新 {stats.articlesLast30Days} 篇文章</span>
-          </div>
-          <div className="kpi-card">
-            <span className="kpi-label">05 衍生 / 06 平台</span>
-            <span className="kpi-value">
-              {stats.totalDerivatives} / {stats.totalOutputs}
-            </span>
-            <span className="kpi-sub">
-              {stats.stageCounts.derivatives} 篇有衍生 · {stats.stageCounts.outputs} 篇已出平台稿
-            </span>
-          </div>
-        </section>
+        {/* Unified Editorial Momentum Dashboard */}
+        <section className="momentum-dashboard" aria-label="写作日积累概览">
+          <div className="momentum-summary">
+            <div className="momentum-eyebrow">写作日积累</div>
+            <div className="momentum-hero">
+              <span className="momentum-hero-value">{stats.totalWords.toLocaleString()}</span>
+              <span className="momentum-hero-unit">字</span>
+            </div>
+            <div className="momentum-hero-sub">
+              共 {stats.totalArticles} 篇文章 · 近 30 天产出 {stats.wordsLast30Days.toLocaleString()} 字
+            </div>
 
-        {/* Activity Heatmap */}
-        <section className="panel-card">
-          <div className="panel-header">
-            <span className="panel-title">近 12 周写作活跃度</span>
-            <div className="heatmap-legend">
-              <span>少</span>
-              <span className="heatmap-cell" data-level="0" />
-              <span className="heatmap-cell" data-level="1" />
-              <span className="heatmap-cell" data-level="2" />
-              <span className="heatmap-cell" data-level="3" />
-              <span>多</span>
+            <div className="momentum-mini-grid">
+              <div className="momentum-mini-item">
+                <span className="momentum-mini-label">活跃天数</span>
+                <strong className="momentum-mini-value">{calendarStats.activeDays} 天</strong>
+              </div>
+              <div className="momentum-mini-item">
+                <span className="momentum-mini-label">当前连续</span>
+                <strong className="momentum-mini-value">{calendarStats.currentStreak} 天</strong>
+              </div>
+              <div className="momentum-mini-item">
+                <span className="momentum-mini-label">衍生 / 平台</span>
+                <strong className="momentum-mini-value">
+                  {stats.totalDerivatives} / {stats.totalOutputs}
+                </strong>
+              </div>
             </div>
           </div>
-          <div className="heatmap-wrap">
-            <div className="heatmap-grid" role="grid" aria-label="近 84 天写作活跃度热力图">
-              {stats.activityByDate.map((d) => (
-                <div
-                  key={d.date}
-                  className="heatmap-cell"
-                  data-level={getHeatmapLevel(d.articlesUpdated)}
-                  title={`${d.date}: ${d.articlesUpdated} 篇文章活动${d.wordCount ? ` · ${d.wordCount} 字` : ''}`}
-                />
-              ))}
+
+          <div className="momentum-calendar-pane">
+            <div className="momentum-calendar-header">
+              <span className="momentum-hover-readout">
+                {hoveredDay
+                  ? `${hoveredDay.date} · ${
+                      hoveredDay.articlesUpdated > 0
+                        ? `${hoveredDay.articlesUpdated} 篇更新`
+                        : '无更新'
+                    }${hoveredDay.wordCount > 0 ? ` · ${hoveredDay.wordCount.toLocaleString()} 字` : ''}`
+                  : `近 36 周 · ${calendarStats.activeDays} 天有写作记录`}
+              </span>
+              <div className="heatmap-legend">
+                <span>少</span>
+                <span className="heatmap-cell" data-level="0" />
+                <span className="heatmap-cell" data-level="1" />
+                <span className="heatmap-cell" data-level="2" />
+                <span className="heatmap-cell" data-level="3" />
+                <span className="heatmap-cell" data-level="4" />
+                <span>多</span>
+              </div>
             </div>
-            <div style={{ fontSize: 12, color: 'var(--text-secondary)', display: 'flex', flexDirection: 'column', gap: 4 }}>
-              <div>工作流分布：</div>
-              <div>
-                01 选题 <strong>{stats.stageCounts.topic}</strong> · 02 初稿{' '}
-                <strong>{stats.stageCounts.draft}</strong> · 03 AI 审核{' '}
-                <strong>{stats.stageCounts.polished}</strong> · 04 定稿{' '}
-                <strong>{stats.stageCounts.final}</strong> · 已发布{' '}
-                <strong>{stats.stageCounts.published}</strong>
+
+            <div className="momentum-calendar-scroll">
+              <div
+                className="heatmap-months"
+                style={{
+                  gridTemplateColumns: `22px repeat(${Math.max(calendarStats.weeks.length, 1)}, minmax(10px, 14px))`,
+                }}
+              >
+                <span />
+                {calendarStats.monthLabels.map((lbl) => (
+                  <span
+                    key={`${lbl.col}-${lbl.label}`}
+                    className="heatmap-month-label"
+                    style={{ gridColumn: lbl.col + 2 }}
+                  >
+                    {lbl.label}
+                  </span>
+                ))}
+              </div>
+
+              <div className="heatmap-body">
+                <div className="heatmap-weekdays" aria-hidden="true">
+                  <span>一</span>
+                  <span />
+                  <span>三</span>
+                  <span />
+                  <span>五</span>
+                  <span />
+                  <span />
+                </div>
+
+                <div
+                  className="heatmap-weeks"
+                  role="grid"
+                  aria-label="近 36 周写作活跃度热力图"
+                  style={{
+                    gridTemplateColumns: `repeat(${Math.max(calendarStats.weeks.length, 1)}, minmax(10px, 14px))`,
+                  }}
+                >
+                  {calendarStats.weeks.map((week, wIdx) => (
+                    <div key={wIdx} className="heatmap-week-col">
+                      {week.map((cell, dIdx) =>
+                        cell ? (
+                          <div
+                            key={cell.date}
+                            className="heatmap-cell"
+                            data-level={getHeatmapLevel(cell.articlesUpdated, cell.wordCount)}
+                            title={`${cell.date}: ${cell.articlesUpdated} 篇更新${cell.wordCount ? ` · ${cell.wordCount.toLocaleString()} 字` : ''}`}
+                            onMouseEnter={() => setHoveredDay(cell)}
+                            onMouseLeave={() =>
+                              setHoveredDay((cur) => (cur?.date === cell.date ? null : cur))
+                            }
+                          />
+                        ) : (
+                          <div key={`empty-${wIdx}-${dIdx}`} className="heatmap-cell-empty" />
+                        ),
+                      )}
+                    </div>
+                  ))}
+                </div>
               </div>
             </div>
           </div>
@@ -399,7 +533,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
           <div className="search-controls">
             <input
               className="input search-input"
-              placeholder="搜索标题、标签、目录..."
+              placeholder="搜索标题或标签..."
               value={query}
               onChange={(e) => setQuery(e.target.value)}
             />
@@ -421,11 +555,11 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
         {filteredArticles.length === 0 ? (
           <div className="panel-card" style={{ alignItems: 'center', padding: 32, textAlign: 'center' }}>
             <div style={{ fontWeight: 600, fontSize: 15 }}>
-              {articles.length === 0 ? '该 Obsidian 文件夹中还没有文章' : '没有符合筛选条件的文章'}
+              {articles.length === 0 ? '当前文档库中还没有文章' : '没有符合筛选条件的文章'}
             </div>
             <div style={{ color: 'var(--text-secondary)', fontSize: 13 }}>
               {articles.length === 0
-                ? '点击右上角「+ 新建文章」，开始你的第一篇四阶段写作。'
+                ? '点击右上角「新建」，开始你的第一篇文章。'
                 : '试试清空搜索关键词或切换到「全部」标签。'}
             </div>
             {articles.length === 0 && (
@@ -491,8 +625,6 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                       <span>创建于 {formatDateShort(art.createdAt)}</span>
                       <span>·</span>
                       <span>更新于 {formatRelativeTime(art.updatedAt)}</span>
-                      <span>·</span>
-                      <span style={{ opacity: 0.8 }}>{art.folderName}</span>
                     </div>
                   </div>
 

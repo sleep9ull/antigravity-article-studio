@@ -147,7 +147,7 @@ test('obsidian workspace CRUD, legacy upgrade, trash delete, and path traversal 
   const stats = buildOverviewStats(scan2.articles, scan2.activityMap);
   assert.equal(stats.totalArticles, 2);
   assert.ok(stats.totalWords > 20);
-  assert.equal(stats.activityByDate.length, 84);
+  assert.equal(stats.activityByDate.length, 252);
 
   // Delete article moves to .trash
   deleteArticle(workspace, upgraded.article.id);

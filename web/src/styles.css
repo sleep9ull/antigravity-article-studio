@@ -368,42 +368,223 @@ textarea {
   font-weight: 600;
 }
 
-/* Overview KPIs */
-.kpi-grid {
+/* Unified Momentum Dashboard */
+.momentum-dashboard {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 12px;
-}
-
-.kpi-card {
-  padding: 14px 16px;
-  border-radius: 10px;
+  grid-template-columns: minmax(240px, 280px) minmax(0, 1fr);
+  border-radius: 12px;
   border: 1px solid var(--border-primary);
   background: var(--surface-card);
+  overflow: hidden;
+}
+
+.momentum-summary {
+  padding: 18px 20px;
+  border-right: 1px solid var(--border-secondary);
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  justify-content: space-between;
+  gap: 10px;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--accent-soft) 28%, var(--bg-primary)),
+    var(--surface-card)
+  );
 }
 
-.kpi-label {
-  font-size: 12px;
-  color: var(--text-secondary);
-  font-weight: 500;
-}
-
-.kpi-value {
-  font-size: 24px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-  font-variant-numeric: tabular-nums;
-}
-
-.kpi-sub {
-  font-size: 12px;
+.momentum-eyebrow {
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
   color: var(--text-tertiary);
 }
 
-/* Activity Heatmap */
+.momentum-hero {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+}
+
+.momentum-hero-value {
+  font-size: 30px;
+  line-height: 1.08;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
+}
+
+.momentum-hero-unit {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.momentum-hero-sub {
+  font-size: 12px;
+  color: var(--text-tertiary);
+  line-height: 1.45;
+}
+
+.momentum-mini-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-secondary);
+}
+
+.momentum-mini-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.momentum-mini-label {
+  font-size: 11px;
+  color: var(--text-tertiary);
+  white-space: nowrap;
+}
+
+.momentum-mini-value {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.momentum-calendar-pane {
+  padding: 16px 20px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.momentum-calendar-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.momentum-hover-readout {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+  min-height: 18px;
+}
+
+.momentum-calendar-scroll {
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding-bottom: 2px;
+}
+
+.momentum-calendar-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.heatmap-months {
+  display: grid;
+  gap: 4px;
+  align-items: center;
+  margin-bottom: 6px;
+  height: 15px;
+}
+
+.heatmap-month-label {
+  font-size: 10.5px;
+  color: var(--text-tertiary);
+  white-space: nowrap;
+  line-height: 1;
+}
+
+.heatmap-body {
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+}
+
+.heatmap-weekdays {
+  width: 16px;
+  flex-shrink: 0;
+  display: grid;
+  grid-template-rows: repeat(7, 1fr);
+  gap: 4px;
+  align-items: center;
+  font-size: 10px;
+  color: var(--text-tertiary);
+  text-align: right;
+  line-height: 1;
+}
+
+.heatmap-weeks {
+  display: grid;
+  gap: 4px;
+}
+
+.heatmap-week-col {
+  display: grid;
+  grid-template-rows: repeat(7, 1fr);
+  gap: 4px;
+}
+
+.heatmap-cell {
+  width: 100%;
+  aspect-ratio: 1;
+  min-width: 10px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--text-primary) 6%, var(--bg-primary));
+  transition: transform 0.1s ease, box-shadow 0.1s ease;
+}
+
+.heatmap-weeks .heatmap-cell:hover {
+  transform: scale(1.16);
+  box-shadow: 0 0 0 1.5px var(--text-secondary);
+}
+
+.heatmap-cell-empty {
+  width: 100%;
+  aspect-ratio: 1;
+  min-width: 10px;
+}
+
+.heatmap-cell[data-level='1'] {
+  background: color-mix(in srgb, #f59e0b 28%, var(--bg-primary));
+}
+
+.heatmap-cell[data-level='2'] {
+  background: color-mix(in srgb, #f59e0b 52%, var(--bg-primary));
+}
+
+.heatmap-cell[data-level='3'] {
+  background: color-mix(in srgb, #d97706 82%, var(--bg-primary));
+}
+
+.heatmap-cell[data-level='4'] {
+  background: #b45309;
+}
+
+.heatmap-legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  color: var(--text-tertiary);
+}
+
+.heatmap-legend .heatmap-cell {
+  width: 11px;
+  height: 11px;
+  min-width: 11px;
+}
+
 .panel-card {
   padding: 14px 16px;
   border-radius: 10px;
@@ -412,63 +593,6 @@ textarea {
   display: flex;
   flex-direction: column;
   gap: 10px;
-}
-
-.panel-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.panel-title {
-  font-size: 13.5px;
-  font-weight: 600;
-}
-
-.heatmap-wrap {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  flex-wrap: wrap;
-}
-
-.heatmap-grid {
-  display: grid;
-  grid-template-columns: repeat(12, 14px);
-  grid-template-rows: repeat(7, 14px);
-  grid-auto-flow: column;
-  gap: 4px;
-}
-
-.heatmap-cell {
-  width: 14px;
-  height: 14px;
-  border-radius: 3px;
-  background: var(--bg-tertiary);
-  border: 1px solid var(--border-secondary);
-}
-
-.heatmap-cell[data-level='1'] {
-  background: color-mix(in srgb, #f59e0b 32%, var(--bg-primary));
-}
-
-.heatmap-cell[data-level='2'] {
-  background: color-mix(in srgb, #f59e0b 58%, var(--bg-primary));
-}
-
-.heatmap-cell[data-level='3'] {
-  background: #d97706;
-}
-
-.heatmap-legend {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 11.5px;
-  color: var(--text-tertiary);
 }
 
 /* Filter & Toolbar */
@@ -1887,10 +2011,17 @@ mark.as-anno-mark.pending {
 }
 
 /* Responsive adjustments for aux_pane side panel */
-@media (max-width: 820px) {
-  .kpi-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+@media (max-width: 860px) {
+  .momentum-dashboard {
+    grid-template-columns: 1fr;
   }
+  .momentum-summary {
+    border-right: none;
+    border-bottom: 1px solid var(--border-secondary);
+  }
+}
+
+@media (max-width: 820px) {
   .article-row {
     grid-template-columns: 1fr;
     gap: 8px;

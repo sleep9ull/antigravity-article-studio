@@ -660,9 +660,9 @@ export function buildOverviewStats(
     if (matchesStageFilter(art, 'published')) stageCounts.published += 1;
   }
 
-  // Last 84 days (12 weeks) activity series
+  // Last 252 days (36 weeks) activity series
   const activityByDate: DailyActivity[] = [];
-  for (let offset = 83; offset >= 0; offset--) {
+  for (let offset = 251; offset >= 0; offset--) {
     const dayDate = new Date(now);
     dayDate.setDate(now.getDate() - offset);
     const dateKey = formatLocalDate(dayDate);
