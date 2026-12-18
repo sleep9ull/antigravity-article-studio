@@ -620,7 +620,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                       ))}
                     </div>
                     <div className="article-meta-line">
-                      <span>{STATUS_LABELS[art.status] ?? art.status}</span>
+                      <span>{art.primaryWordCount.toLocaleString()} 字</span>
                       <span>·</span>
                       <span>创建于 {formatDateShort(art.createdAt)}</span>
                       <span>·</span>
@@ -628,59 +628,60 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                     </div>
                   </div>
 
-                  <div className="stage-dots" title="点击对应阶段直接打开">
-                    <button
-                      type="button"
-                      className={`stage-dot ${art.stages.topic ? 'done' : ''}`}
-                      onClick={() => onOpenArticle(art.id, '01')}
-                      title={`01 选题 (${art.wordCounts.topic} 字)`}
-                    >
-                      01
-                    </button>
-                    <button
-                      type="button"
-                      className={`stage-dot ${art.stages.draft ? 'done' : ''}`}
-                      onClick={() => onOpenArticle(art.id, '02')}
-                      title={`02 初稿 (${art.wordCounts.draft} 字)`}
-                    >
-                      02
-                    </button>
-                    <button
-                      type="button"
-                      className={`stage-dot ${art.stages.polished ? 'done' : art.stages.review ? 'active' : ''}`}
-                      onClick={() => onOpenArticle(art.id, '03')}
-                      title={`03 AI 审核稿 (${art.wordCounts.polished} 字)`}
-                    >
-                      03
-                    </button>
-                    <button
-                      type="button"
-                      className={`stage-dot ${art.stages.final ? 'done' : ''}`}
-                      onClick={() => onOpenArticle(art.id, '04')}
-                      title={`04 定稿 (${art.wordCounts.final} 字)`}
-                    >
-                      04
-                    </button>
-                    <button
-                      type="button"
-                      className={`stage-dot ${art.stages.derivativesCount > 0 ? 'done' : ''}`}
-                      onClick={() => onOpenArticle(art.id, '05')}
-                      title={`05 衍生稿 (${art.stages.derivativesCount} 篇)`}
-                    >
-                      05{art.stages.derivativesCount > 0 ? `(${art.stages.derivativesCount})` : ''}
-                    </button>
-                    <button
-                      type="button"
-                      className={`stage-dot ${art.stages.outputsCount > 0 ? 'done' : ''}`}
-                      onClick={() => onOpenArticle(art.id, '06')}
-                      title={`06 平台发布 (${art.stages.outputsCount}/4)`}
-                    >
-                      06{art.stages.outputsCount > 0 ? `(${art.stages.outputsCount})` : ''}
-                    </button>
-                  </div>
-
-                  <div className="article-metrics">
-                    <div className="metric-words">{art.primaryWordCount.toLocaleString()} 字</div>
+                  <div className="article-stage-group">
+                    <div className="stage-dots" title="点击对应阶段直接打开">
+                      <button
+                        type="button"
+                        className={`stage-dot ${art.stages.topic ? 'done' : ''}`}
+                        onClick={() => onOpenArticle(art.id, '01')}
+                        title={`01 选题 (${art.wordCounts.topic} 字)`}
+                      >
+                        01
+                      </button>
+                      <button
+                        type="button"
+                        className={`stage-dot ${art.stages.draft ? 'done' : ''}`}
+                        onClick={() => onOpenArticle(art.id, '02')}
+                        title={`02 初稿 (${art.wordCounts.draft} 字)`}
+                      >
+                        02
+                      </button>
+                      <button
+                        type="button"
+                        className={`stage-dot ${art.stages.polished ? 'done' : art.stages.review ? 'active' : ''}`}
+                        onClick={() => onOpenArticle(art.id, '03')}
+                        title={`03 AI 审核稿 (${art.wordCounts.polished} 字)`}
+                      >
+                        03
+                      </button>
+                      <button
+                        type="button"
+                        className={`stage-dot ${art.stages.final ? 'done' : ''}`}
+                        onClick={() => onOpenArticle(art.id, '04')}
+                        title={`04 定稿 (${art.wordCounts.final} 字)`}
+                      >
+                        04
+                      </button>
+                      <button
+                        type="button"
+                        className={`stage-dot ${art.stages.derivativesCount > 0 ? 'done' : ''}`}
+                        onClick={() => onOpenArticle(art.id, '05')}
+                        title={`05 衍生稿 (${art.stages.derivativesCount} 篇)`}
+                      >
+                        05{art.stages.derivativesCount > 0 ? `(${art.stages.derivativesCount})` : ''}
+                      </button>
+                      <button
+                        type="button"
+                        className={`stage-dot ${art.stages.outputsCount > 0 ? 'done' : ''}`}
+                        onClick={() => onOpenArticle(art.id, '06')}
+                        title={`06 平台发布 (${art.stages.outputsCount}/4)`}
+                      >
+                        06{art.stages.outputsCount > 0 ? `(${art.stages.outputsCount})` : ''}
+                      </button>
+                    </div>
+                    <div className="article-stage-label">
+                      {STATUS_LABELS[art.status] ?? art.status}
+                    </div>
                   </div>
 
                   <div className="article-actions">

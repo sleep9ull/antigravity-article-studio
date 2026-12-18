@@ -662,10 +662,10 @@ textarea {
 
 .article-row {
   display: grid;
-  grid-template-columns: minmax(0, 1.8fr) auto 88px auto;
+  grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: center;
-  gap: 14px;
-  padding: 12px 14px;
+  gap: 16px;
+  padding: 13px 16px;
   border-radius: 9px;
   border: 1px solid var(--border-primary);
   background: var(--bg-primary);
@@ -698,8 +698,10 @@ textarea {
 }
 
 .article-title {
-  font-size: 15px;
+  font-size: 17px;
   font-weight: 600;
+  line-height: 1.35;
+  letter-spacing: -0.015em;
   color: var(--text-primary);
 }
 
@@ -709,7 +711,9 @@ textarea {
   gap: 8px;
   flex-wrap: wrap;
   font-size: 12px;
-  color: var(--text-tertiary);
+  font-weight: 300;
+  color: color-mix(in srgb, var(--text-tertiary) 78%, var(--bg-primary));
+  font-variant-numeric: tabular-nums;
 }
 
 .tag-badge {
@@ -758,21 +762,18 @@ textarea {
   color: var(--text-warning);
 }
 
-.article-metrics {
-  width: 88px;
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
+.article-stage-group {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 5px;
 }
 
-.metric-words {
-  font-size: 14px;
-  font-weight: 600;
-}
-
-.metric-time {
+.article-stage-label {
   font-size: 11.5px;
+  font-weight: 400;
   color: var(--text-tertiary);
+  line-height: 1.2;
 }
 
 .article-actions {
@@ -2026,9 +2027,8 @@ mark.as-anno-mark.pending {
     grid-template-columns: 1fr;
     gap: 8px;
   }
-  .article-metrics {
-    width: auto;
-    text-align: left;
+  .article-stage-group {
+    align-items: flex-start;
   }
   .workbench-workspace {
     flex-direction: column;
