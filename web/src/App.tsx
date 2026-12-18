@@ -86,6 +86,11 @@ export const App: React.FC = () => {
   const [newArticleModalOpen, setNewArticleModalOpen] = useState(false);
   const [runningJobs, setRunningJobs] = useState<AiJobRecord[]>([]);
   const [lastFallbackPrompt, setLastFallbackPrompt] = useState<string | null>(null);
+  const activeArticleIdRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    activeArticleIdRef.current = activeArticle?.article.id ?? null;
+  }, [activeArticle]);
 
   const showBanner = useCallback((kind: BannerState['kind'], text: string) => {
     setBanner({ kind, text });
@@ -113,7 +118,7 @@ export const App: React.FC = () => {
   );
 
   const loadArticle = useCallback(
-    async (articleId: string, stage?: StageId) => {
+    async (articleId: string, stage?: StageId | 'preserve') => {
       setBusy(true);
       try {
         const res = await callTool<{ detail?: ArticleDetail }>('app_get_article', {
@@ -122,9 +127,9 @@ export const App: React.FC = () => {
         if (res?.detail) {
           setActiveArticle(res.detail);
           setLastFallbackPrompt(null);
-          if (stage) {
+          if (stage && stage !== 'preserve') {
             setWorkbenchStage(stage);
-          } else {
+          } else if (!stage) {
             const st = res.detail.article.stages;
             setWorkbenchStage(st.final ? '04' : st.polished ? '03' : st.draft ? '02' : '01');
           }
@@ -207,62 +212,64 @@ export const App: React.FC = () => {
   // Poll active AI background conversations
   useEffect(() => {
     if (!connected || runningJobs.length === 0) return;
+    let cancelled = false;
+    let inFlight = false;
+
     const timer = window.setInterval(() => {
+      if (inFlight || cancelled) return;
+      inFlight = true;
       void (async () => {
-        const stillRunning: AiJobRecord[] = [];
-        let anyFinished = false;
-        let finishedArticleId = '';
+        try {
+          const stillRunning: AiJobRecord[] = [];
+          const finishedArticleIds = new Set<string>();
 
-        for (const job of runningJobs) {
-          const res = await callTool<{
-            runState?: string;
-            summary?: string;
-            done?: boolean;
-            error?: string;
-          }>('app_poll_ai_job', { conversation_id: job.conversationId });
+          for (const job of runningJobs) {
+            const res = await callTool<{
+              runState?: string;
+              summary?: string;
+              done?: boolean;
+              error?: string;
+            }>('app_poll_ai_job', { conversation_id: job.conversationId });
 
-          if (!res || res.done) {
-            anyFinished = true;
-            finishedArticleId = job.articleId;
-            if (res?.error) {
-              showBanner('error', `AI 处理出错：${res.error}`);
+            if (cancelled) return;
+
+            if (!res || res.done) {
+              finishedArticleIds.add(job.articleId);
+              if (res?.error) {
+                showBanner('error', `AI 处理出错：${res.error}`);
+              } else {
+                showBanner('success', `AI 已完成《${job.targetFile}》处理，结果已同步。`);
+              }
             } else {
-              showBanner('success', `AI 已完成《${job.targetFile}》处理，结果已同步。`);
+              stillRunning.push({
+                ...job,
+                runState: res.runState || job.runState,
+                summary: res.summary || job.summary,
+              });
             }
-          } else {
-            stillRunning.push({
-              ...job,
-              runState: res.runState || job.runState,
-              summary: res.summary || job.summary,
-            });
           }
-        }
 
-        if (anyFinished || stillRunning.length !== runningJobs.length) {
-          setRunningJobs(stillRunning);
-          await refreshOverview();
-          if (
-            anyFinished &&
-            activeArticle &&
-            activeArticle.article.id === finishedArticleId
-          ) {
-            await loadArticle(activeArticle.article.id, workbenchStage);
+          if (cancelled) return;
+
+          if (finishedArticleIds.size > 0 || stillRunning.length !== runningJobs.length) {
+            setRunningJobs(stillRunning);
+            await refreshOverview();
+            const currentId = activeArticleIdRef.current;
+            if (currentId && finishedArticleIds.has(currentId)) {
+              await loadArticle(currentId, 'preserve');
+            }
           }
+        } finally {
+          inFlight = false;
         }
       })();
     }, 2500);
 
-    return () => window.clearInterval(timer);
-  }, [
-    activeArticle,
-    callTool,
-    connected,
-    loadArticle,
-    refreshOverview,
-    runningJobs,
-    showBanner,
-    workbenchStage,
-  ]);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [callTool, connected, loadArticle, refreshOverview, runningJobs, showBanner]);
 
   const handlePickNativeWorkspace = async () => {
     setBusy(true);
@@ -703,7 +710,7 @@ export const App: React.FC = () => {
         onRefresh={() => {
           void refreshOverview();
           if (activeArticle) {
-            void loadArticle(activeArticle.article.id, workbenchStage);
+            void loadArticle(activeArticle.article.id, 'preserve');
           }
         }}
       />
@@ -745,6 +752,7 @@ export const App: React.FC = () => {
           onUpgradeLegacy={handleUpgradeLegacy}
           onOpenInObsidian={handleOpenInObsidian}
           onRunAi={handleRunAi}
+          onStageChange={setWorkbenchStage}
           onSendChatPrompt={handleSendChatPrompt}
           onCopyText={handleCopyText}
           onClearFallbackPrompt={() => setLastFallbackPrompt(null)}

@@ -1315,6 +1315,7 @@ textarea {
   width: 100%;
   max-width: 646px;
   min-height: 100%;
+  flex: 0 0 auto;
   margin: 0 auto;
   display: flex;
   flex-direction: column;
@@ -1359,21 +1360,47 @@ textarea {
   opacity: 0.6;
 }
 
-.pure-editor-textarea {
+.pure-editor-grow-wrap {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
   width: 100%;
   flex: 0 0 auto;
+}
+
+.pure-editor-mirror,
+.pure-editor-textarea {
+  grid-area: 1 / 1 / 2 / 2;
+  width: 100%;
   min-height: 360px;
+  margin: 0;
   padding: 10px 22px 24px;
   border: none;
+  box-sizing: border-box;
+  font-family: var(--font-ui);
+  font-size: 15px;
+  font-weight: 400;
+  line-height: 1.85;
+  letter-spacing: 0.01em;
+  tab-size: 2;
+  white-space: pre-wrap;
+  word-break: break-word;
+  overflow-wrap: break-word;
+}
+
+.pure-editor-mirror {
+  visibility: hidden;
+  pointer-events: none;
+  user-select: none;
+  overflow: hidden;
+}
+
+.pure-editor-textarea {
+  height: 100%;
   outline: none;
   resize: none;
   overflow: hidden;
   background: transparent;
   color: var(--text-primary);
-  font-family: var(--font-ui);
-  font-size: 15px;
-  line-height: 1.85;
-  letter-spacing: 0.01em;
   scrollbar-width: none;
   -ms-overflow-style: none;
 }

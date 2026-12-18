@@ -82,6 +82,7 @@ interface WorkbenchViewProps {
     instructions?: string;
     model: AiModelAlias;
   }) => Promise<void>;
+  onStageChange?: (stage: StageId) => void;
   onSendChatPrompt: (prompt: string) => Promise<void>;
   onCopyText: (text: string, label: string) => Promise<void>;
   onClearFallbackPrompt: () => void;
@@ -113,6 +114,7 @@ export const WorkbenchView: React.FC<WorkbenchViewProps> = ({
   onDeleteDerivative,
   onUpgradeLegacy,
   onRunAi,
+  onStageChange,
   onSendChatPrompt,
   onCopyText,
   onClearFallbackPrompt,
@@ -160,6 +162,8 @@ export const WorkbenchView: React.FC<WorkbenchViewProps> = ({
   const [title, setTitle] = useState(article.title);
   const [draftsMap, setDraftsMap] = useState<Record<string, string>>({});
   const [dirtyFiles, setDirtyFiles] = useState<Record<string, boolean>>({});
+  const draftsMapRef = useRef<Record<string, string>>({});
+  const dirtyFilesRef = useRef<Record<string, boolean>>({});
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved'>('idle');
   const autosaveTimerRef = useRef<number | null>(null);
   const prevArticleIdRef = useRef<string>(article.id);
@@ -188,6 +192,8 @@ export const WorkbenchView: React.FC<WorkbenchViewProps> = ({
     const isNewArticle = prevArticleIdRef.current !== article.id;
     prevArticleIdRef.current = article.id;
     if (isNewArticle) {
+      dirtyFilesRef.current = {};
+      draftsMapRef.current = {};
       setDirtyFiles({});
       setSaveState('idle');
       setActiveAnnotationId(null);
@@ -195,14 +201,16 @@ export const WorkbenchView: React.FC<WorkbenchViewProps> = ({
     }
 
     setTitle(article.title);
-    setDraftsMap((prev) => {
-      const next: Record<string, string> = {};
-      for (const f of files) {
-        next[f.file] =
-          !isNewArticle && dirtyFiles[f.file] ? (prev[f.file] ?? f.content) : f.content;
-      }
-      return next;
-    });
+    const prevDrafts = draftsMapRef.current;
+    const nextDrafts: Record<string, string> = {};
+    for (const f of files) {
+      nextDrafts[f.file] =
+        !isNewArticle && dirtyFilesRef.current[f.file]
+          ? (prevDrafts[f.file] ?? f.content)
+          : f.content;
+    }
+    draftsMapRef.current = nextDrafts;
+    setDraftsMap(nextDrafts);
 
     if (detail.stage3) {
       setStage3Local((prev) => {
@@ -235,12 +243,20 @@ export const WorkbenchView: React.FC<WorkbenchViewProps> = ({
         window.clearTimeout(autosaveTimerRef.current);
         autosaveTimerRef.current = null;
       }
-      const contentToSave = overrideContent ?? fileContent(fileName);
+      const contentToSave = overrideContent ?? draftsMapRef.current[fileName] ?? fileContent(fileName);
       setSaveState('saving');
       try {
         await onSaveStage(article.id, fileName, contentToSave, metadataPatch);
-        setDirtyFiles((prev) => ({ ...prev, [fileName]: false }));
-        setSaveState('saved');
+        const latestContent = draftsMapRef.current[fileName] ?? contentToSave;
+        if (latestContent === contentToSave) {
+          dirtyFilesRef.current = { ...dirtyFilesRef.current, [fileName]: false };
+          setDirtyFiles((prev) => ({ ...prev, [fileName]: false }));
+          setSaveState('saved');
+        } else {
+          dirtyFilesRef.current = { ...dirtyFilesRef.current, [fileName]: true };
+          setDirtyFiles((prev) => ({ ...prev, [fileName]: true }));
+          setSaveState('idle');
+        }
       } catch {
         setSaveState('idle');
       }
@@ -275,6 +291,8 @@ export const WorkbenchView: React.FC<WorkbenchViewProps> = ({
   );
 
   const handleFileChange = (fileName: string, nextContent: string) => {
+    draftsMapRef.current = { ...draftsMapRef.current, [fileName]: nextContent };
+    dirtyFilesRef.current = { ...dirtyFilesRef.current, [fileName]: true };
     setDraftsMap((prev) => ({ ...prev, [fileName]: nextContent }));
     setDirtyFiles((prev) => ({ ...prev, [fileName]: true }));
     setSaveState('idle');
@@ -300,7 +318,7 @@ export const WorkbenchView: React.FC<WorkbenchViewProps> = ({
   };
 
   const flushAllDirty = async () => {
-    for (const [fName, isDirty] of Object.entries(dirtyFiles)) {
+    for (const [fName, isDirty] of Object.entries(dirtyFilesRef.current)) {
       if (isDirty) {
         await flushFileSave(fName);
       }
@@ -311,6 +329,7 @@ export const WorkbenchView: React.FC<WorkbenchViewProps> = ({
   const handleSwitchStage = async (nextStage: StageId) => {
     await flushAllDirty();
     setStage(nextStage);
+    onStageChange?.(nextStage);
   };
 
   const handleBack = async () => {
@@ -488,6 +507,7 @@ export const WorkbenchView: React.FC<WorkbenchViewProps> = ({
     await flushAllDirty();
     await onPromoteToFinal(article.id, sourceVer);
     setStage('04');
+    onStageChange?.('04');
   };
 
   const activePlatformDef =
