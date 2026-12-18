@@ -1,0 +1,164 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import type { Stage1Artifact } from '../types';
+import { renderSafeMarkdownHtml } from '../utils/markdown';
+
+interface Stage1ArtifactCanvasProps {
+  articleTitle: string;
+  artifact: Stage1Artifact;
+  onBackToEditor: () => void;
+  onCopyMarkdown: (text: string, label: string) => Promise<void>;
+  onDeleteArtifact: (file: string) => Promise<void>;
+}
+
+function formatArtifactTime(iso: string): string {
+  const ts = Date.parse(iso);
+  if (!Number.isFinite(ts)) return '';
+  const d = new Date(ts);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  const hh = String(d.getHours()).padStart(2, '0');
+  const mm = String(d.getMinutes()).padStart(2, '0');
+  return `${y}-${m}-${day} ${hh}:${mm}`;
+}
+
+function formatModelLabel(model: string): string {
+  if (!model) return '';
+  if (model === 'pro') return 'Pro';
+  if (model === 'flash') return 'Flash';
+  if (model === 'flash_lite') return 'Flash Lite';
+  return model;
+}
+
+export const Stage1ArtifactCanvas: React.FC<Stage1ArtifactCanvasProps> = ({
+  articleTitle,
+  artifact,
+  onBackToEditor,
+  onCopyMarkdown,
+  onDeleteArtifact,
+}) => {
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [snapshotExpanded, setSnapshotExpanded] = useState(false);
+
+  useEffect(() => {
+    setConfirmDelete(false);
+    setSnapshotExpanded(false);
+  }, [artifact.id]);
+
+  const renderedHtml = useMemo(
+    () => renderSafeMarkdownHtml(artifact.content),
+    [artifact.content],
+  );
+
+  const trimmedSnapshot = artifact.sourceTopicSnapshot.trim();
+  const needsExpand =
+    trimmedSnapshot.length > 140 || trimmedSnapshot.split(/\r?\n/).length > 2;
+  const formattedTime = formatArtifactTime(artifact.createdAt || artifact.updatedAt);
+  const modelLabel = formatModelLabel(artifact.model);
+
+  return (
+    <div className="stage-column">
+      <div className="stage1-artifact-header">
+        <div className="stage1-artifact-topbar">
+          <div className="stage1-artifact-meta">
+            <span className="stage3-version-pill">
+              #{artifact.seq} · {artifact.title}
+            </span>
+            <span className="stage1-artifact-readonly-tag">只读预览</span>
+            {formattedTime && <span>{formattedTime}</span>}
+            {modelLabel && <span>· {modelLabel}</span>}
+            <span>· {artifact.wordCount.toLocaleString()} 字</span>
+          </div>
+
+          <div className="stage1-artifact-actions">
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={() => void onCopyMarkdown(artifact.content, artifact.title)}
+            >
+              复制
+            </button>
+            {confirmDelete ? (
+              <div className="stage3-clear-confirm-group">
+                <button
+                  type="button"
+                  className="stage3-clear-all-btn danger"
+                  onClick={() => {
+                    setConfirmDelete(false);
+                    void onDeleteArtifact(artifact.file);
+                  }}
+                >
+                  确认删除
+                </button>
+                <button
+                  type="button"
+                  className="stage3-clear-all-btn"
+                  onClick={() => setConfirmDelete(false)}
+                >
+                  取消
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={() => setConfirmDelete(true)}
+              >
+                删除
+              </button>
+            )}
+            <button
+              type="button"
+              className="btn btn-sm stage1-back-btn"
+              onClick={onBackToEditor}
+            >
+              ← 编辑选题
+            </button>
+          </div>
+        </div>
+
+        <h1 className="stage3-readonly-title">{articleTitle || '未命名文章'}</h1>
+
+        {trimmedSnapshot && (
+          <div className="stage1-artifact-source">
+            <div className="stage1-artifact-source-head">
+              <span>本次生成所基于的「核心观点 / 写作动机」</span>
+              {needsExpand && (
+                <button
+                  type="button"
+                  className="stage1-source-toggle"
+                  onClick={() => setSnapshotExpanded((prev) => !prev)}
+                >
+                  {snapshotExpanded ? '收起' : '展开'}
+                </button>
+              )}
+            </div>
+            <div
+              className={`stage1-artifact-source-text ${
+                !snapshotExpanded && needsExpand ? 'clamped' : ''
+              }`}
+            >
+              {trimmedSnapshot}
+            </div>
+          </div>
+        )}
+      </div>
+
+      <div
+        className="md-preview stage1-artifact-body"
+        dangerouslySetInnerHTML={{ __html: renderedHtml }}
+      />
+
+      <div className="stage1-artifact-footer">
+        <span>可返回微调「核心观点 / 写作动机」后再次生成，历史产物会自动保留。</span>
+        <button
+          type="button"
+          className="btn btn-sm stage1-back-btn"
+          onClick={onBackToEditor}
+        >
+          ← 返回编辑选题原稿
+        </button>
+      </div>
+    </div>
+  );
+};

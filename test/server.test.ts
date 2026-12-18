@@ -18,7 +18,9 @@ import {
   createDerivativeFile,
   deleteArticle,
   deleteDerivativeFile,
+  deleteStage1Artifact,
   getArticleDetail,
+  prepareStage1Artifact,
   prepareStage3Revision,
   promoteStage3ToFinal,
   readStageFile,
@@ -729,4 +731,78 @@ test('Stage 04-06: promoteStage3ToFinal, legacy 04-* vs 05-* derivatives, and sy
   assert.equal(stats.stageCounts.outputs, 1);
   assert.equal(stats.totalDerivatives, 2);
   assert.equal(stats.totalOutputs, 1);
+});
+
+test('Stage 01 artifacts: multiple runs preserve history, snapshots, and clean word counts', () => {
+  const workspace = makeTempDir('as-stage1-artifacts-');
+  const created = createArticle(workspace, {
+    title: 'Logic Is All You Need',
+    topicNotes: '初版核心观点：AI 时代基本逻辑判断能力越来越重要。',
+  });
+  const id = created.article.id;
+  const originalTopicWords = getArticleDetail(workspace, id).article.wordCounts.topic;
+  assert.ok(originalTopicWords > 0);
+
+  // Run 1: sharpen claim based on v1 topic notes
+  const prep1 = prepareStage1Artifact(workspace, id, {
+    kind: 'claim',
+    model: 'pro',
+  });
+  assert.equal(prep1.file, '01-artifact-01-claim.md');
+  assert.equal(prep1.seq, 1);
+  // Generating an empty placeholder must not show empty ghost artifact yet
+  assert.equal(prep1.detail.stage1Artifacts?.length, 0);
+
+  saveStageFile(
+    workspace,
+    id,
+    prep1.file,
+    '## 论点逼问（Claim & Gap）\n\n### 核心主张\n- 第一轮提炼出的可反驳命题。\n',
+  );
+
+  // User tweets/tweaks 01-topic.md and runs Run 2 (evidence) + Run 3 (claim)
+  saveStageFile(
+    workspace,
+    id,
+    '01-topic.md',
+    readStageFile(workspace, id, '01-topic.md')
+      .content.replace('初版核心观点：AI 时代基本逻辑判断能力越来越重要。', '微调后观点：推理模型越强，人类对隐含前提与边界条件的判断力反而越稀缺。'),
+  );
+  const tweakedTopicWords = getArticleDetail(workspace, id).article.wordCounts.topic;
+
+  const prep2 = prepareStage1Artifact(workspace, id, {
+    kind: 'evidence',
+    model: 'flash',
+  });
+  assert.equal(prep2.file, '01-artifact-02-evidence.md');
+  assert.equal(prep2.seq, 2);
+
+  saveStageFile(
+    workspace,
+    id,
+    prep2.file,
+    '## 反例与一手弹药\n\n- 最强反方：模型自检难道不够吗？\n',
+  );
+
+  const detail = getArticleDetail(workspace, id);
+  // Sorted newest first: #2 then #1
+  assert.equal(detail.stage1Artifacts?.length, 2);
+  assert.equal(detail.stage1Artifacts?.[0].seq, 2);
+  assert.equal(detail.stage1Artifacts?.[0].kind, 'evidence');
+  assert.equal(detail.stage1Artifacts?.[0].model, 'flash');
+  assert.ok(detail.stage1Artifacts?.[0].sourceTopicSnapshot.includes('微调后观点'));
+
+  assert.equal(detail.stage1Artifacts?.[1].seq, 1);
+  assert.equal(detail.stage1Artifacts?.[1].kind, 'claim');
+  assert.equal(detail.stage1Artifacts?.[1].model, 'pro');
+  assert.ok(detail.stage1Artifacts?.[1].sourceTopicSnapshot.includes('初版核心观点'));
+
+  // 01-topic.md and wordCounts.topic stay untouched and do not include artifacts or Stage 05 files
+  assert.equal(detail.article.wordCounts.topic, tweakedTopicWords);
+  assert.equal(detail.article.derivativeFiles.length, 0);
+
+  // Delete #1 moves it to .trash and leaves #2 intact
+  const afterDelete = deleteStage1Artifact(workspace, id, '01-artifact-01-claim.md');
+  assert.equal(afterDelete.stage1Artifacts?.length, 1);
+  assert.equal(afterDelete.stage1Artifacts?.[0].file, '01-artifact-02-evidence.md');
 });

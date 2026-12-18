@@ -39,9 +39,11 @@ function getFilePath(detail: ArticleDetail, fileName: string): string {
 export function buildTopicHelperPrompt(
   detail: ArticleDetail,
   mode: 'topic_sharpen_claim' | 'topic_research_evidence',
+  targetFile: string,
 ): string {
   const { article } = detail;
   const topicPath = getFilePath(detail, '01-topic.md');
+  const targetPath = getFilePath(detail, targetFile);
 
   const roleTask =
     mode === 'topic_sharpen_claim'
@@ -49,26 +51,27 @@ export function buildTopicHelperPrompt(
 1. 基于作者已有思考，提炼 **1～2 句有人可能会反驳的核心主张（Claim）**（禁止写成四平八稳的“探讨 XXX 的重要性”）。
 2. 明确写出 **读者认知缺口（The Gap）**：读者此刻已经知道什么 vs 看完这篇文章后真正需要被改变的认知是什么。
 3. 追问 **2～3 个最犀利的问题**，逼作者调动真实踩坑经历、具体数字或反直觉细节来支撑这个 Claim。
-将结果追加写入 \`01-topic.md\` 底部的 \`## 论点逼问（Claim & Gap）\` 小节。`
+使用清晰、层级分明的 Markdown（\`##\` / \`###\` 标题、要点列表、加粗高亮、引用块等，**不要包含 YAML frontmatter**），将其写入 \`${targetFile}\`（\`## 论点逼问（Claim & Gap）\`）。`
       : `请扮演调研搭档，帮作者为这个论点寻找**最强反方视角与一手弹药**：
 1. 构造 **最强反方立场（Steelman Counter-Argument）**：如果反对这个观点的聪明人来反驳，最有力的质疑是什么？
 2. 给出 **2～3 个具体反例、边界条件或容易忽略的反面数据**，避免文章沦为一厢情愿的单向说教。
 3. 列出 **3～5 条值得查证的一手资料线索 / 关键问题**（严禁凭空编造虚假统计数字或不存在的论文链接）。
-将结果追加写入 \`01-topic.md\` 底部的 \`## 反例与一手弹药\` 小节。`;
+使用清晰、层级分明的 Markdown（\`##\` / \`###\` 标题、要点列表、加粗高亮、引用块等，**不要包含 YAML frontmatter**），将其写入 \`${targetFile}\`（\`## 反例与一手弹药\`）。`;
 
   return `你正在协助用户在 Article Studio 中打磨文章《${article.title}》（article_id: \`${article.id}\`）的第 01 阶段选题。
 
 ### 文章文件位置
-- 01 选题记录（读取并追加到底部）：\`${topicPath}\`
+- 01 选题原稿（只读，严禁修改）：\`${topicPath}\`
+- 本次输出 Artifact（写入目标）：\`${targetPath}\`
 
 ### 任务要求
 ${roleTask}
 
 ### 执行约束（务必遵守）
 1. 先调用 \`read_article_stage\` 读取 \`01-topic.md\`。
-2. **完整保留顶部的 YAML frontmatter 和作者已写的所有原始内容**，只把本次输出追加到文档末尾对应小节（若已存在同名小节可替换更新该小节）。
+2. **绝对不要修改、覆盖或追加写入 \`01-topic.md\`**——完整保留作者原本的标题、核心观点与写作动机，所有生成结果只写入独立只读 Artifact 文件 \`${targetFile}\`。
 3. **绝对不要替作者生成完整文章大纲模板或正文段落**，把表达结构与写作主动权留给作者。
-4. 完成后调用 \`write_article_stage\`（\`article_id: "${article.id}"\`, \`file: "01-topic.md"\`）保存结果。`;
+4. 完成后调用 \`write_article_stage\`（\`article_id: "${article.id}"\`, \`file: "${targetFile}"\`）保存结果，并在回复中简要概括本次提炼结果。`;
 }
 
 export function buildStage3DiagnosisPrompt(

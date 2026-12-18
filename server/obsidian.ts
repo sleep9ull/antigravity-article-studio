@@ -31,6 +31,8 @@ import type {
   ObsidianVaultCandidate,
   OverviewStats,
   PlatformId,
+  Stage1Artifact,
+  Stage1ArtifactKind,
   Stage3Annotation,
   Stage3AnnotationCategory,
   Stage3State,
@@ -79,6 +81,8 @@ const SAFE_ID_RE = /^(?:legacy:)?[^\0/\\]+$/;
 const DERIVATIVE_FILE_RE = /^(?:05-[A-Za-z0-9._-]+|04-(?!final\.md$|audit\.md$)[A-Za-z0-9._-]+)\.md$/;
 const STAGE3_VERSION_FILE_RE = /^03-polished-v(\d+)\.md$/;
 const STAGE3_META_FILENAME = '.stage3-meta.json';
+const STAGE1_ARTIFACT_FILE_RE = /^01-artifact-(\d+)-(claim|evidence)\.md$/;
+const STAGE1_META_FILENAME = '.stage1-meta.json';
 
 export function isIgnoredEntry(name: string): boolean {
   if (!name || name.startsWith('.')) return true;
@@ -97,6 +101,7 @@ export function isValidStageFileName(file: string): boolean {
     file === '04-final.md' ||
     file === '04-audit.md' ||
     (ORDERED_PLATFORM_FILES as readonly string[]).includes(file) ||
+    STAGE1_ARTIFACT_FILE_RE.test(file) ||
     STAGE3_VERSION_FILE_RE.test(file)
   ) {
     return true;
@@ -116,6 +121,12 @@ export function sanitizeDerivativeSlug(rawSlug: string): string {
 
 export function labelForStageFile(file: string): string {
   if (file in STAGE_LABELS) return STAGE_LABELS[file];
+  const aMatch = file.match(STAGE1_ARTIFACT_FILE_RE);
+  if (aMatch) {
+    const seqNum = Number.parseInt(aMatch[1], 10);
+    const kindLabel = aMatch[2] === 'claim' ? '论点逼问' : '反例与弹药';
+    return `01 产物 #${seqNum} · ${kindLabel}`;
+  }
   const vMatch = file.match(STAGE3_VERSION_FILE_RE);
   if (vMatch) return `03 第 ${vMatch[1]} 版`;
   if (file === '05-en.md' || file === '04-en.md') return '05 英文稿 (EN)';
@@ -738,6 +749,235 @@ function isPlainRecord(val: unknown): val is Record<string, unknown> {
   return typeof val === 'object' && val !== null && !Array.isArray(val);
 }
 
+interface RawStage1ArtifactMeta {
+  id: string;
+  seq: number;
+  kind: Stage1ArtifactKind;
+  title: string;
+  file: string;
+  sourceTopicSnapshot: string;
+  model: string;
+  createdAt: string;
+}
+
+function defaultStage1ArtifactTitle(kind: Stage1ArtifactKind): string {
+  return kind === 'claim' ? '论点逼问（Claim & Gap）' : '反例与一手弹药';
+}
+
+function readRawStage1Meta(folderPath: string): { artifacts: RawStage1ArtifactMeta[] } {
+  const empty = { artifacts: [] as RawStage1ArtifactMeta[] };
+  const metaPath = join(folderPath, STAGE1_META_FILENAME);
+  if (!existsSync(metaPath)) return empty;
+  try {
+    const raw: unknown = JSON.parse(readFileSync(metaPath, 'utf8'));
+    if (!isPlainRecord(raw) || !Array.isArray(raw.artifacts)) return empty;
+    const artifacts: RawStage1ArtifactMeta[] = [];
+    for (const item of raw.artifacts) {
+      if (
+        !isPlainRecord(item) ||
+        typeof item.file !== 'string' ||
+        typeof item.seq !== 'number'
+      ) {
+        continue;
+      }
+      const kind: Stage1ArtifactKind = item.kind === 'evidence' ? 'evidence' : 'claim';
+      const seqStr = String(item.seq).padStart(2, '0');
+      artifacts.push({
+        id:
+          typeof item.id === 'string' && item.id.trim()
+            ? item.id.trim()
+            : `artifact-${seqStr}-${kind}`,
+        seq: item.seq,
+        kind,
+        title:
+          typeof item.title === 'string' && item.title.trim()
+            ? item.title.trim()
+            : defaultStage1ArtifactTitle(kind),
+        file: item.file,
+        sourceTopicSnapshot:
+          typeof item.sourceTopicSnapshot === 'string' ? item.sourceTopicSnapshot : '',
+        model: typeof item.model === 'string' ? item.model : '',
+        createdAt: typeof item.createdAt === 'string' ? item.createdAt : '',
+      });
+    }
+    return { artifacts };
+  } catch {
+    return empty;
+  }
+}
+
+function writeRawStage1Meta(
+  folderPath: string,
+  meta: { artifacts: RawStage1ArtifactMeta[] },
+): void {
+  const metaPath = join(folderPath, STAGE1_META_FILENAME);
+  const tmpPath = `${metaPath}.${process.pid}.${Date.now()}.tmp`;
+  writeFileSync(tmpPath, JSON.stringify(meta, null, 2), 'utf8');
+  renameSync(tmpPath, metaPath);
+}
+
+function listStage1ArtifactFilesOnDisk(
+  folderPath: string,
+): Map<string, { seq: number; kind: Stage1ArtifactKind; file: string }> {
+  const result = new Map<string, { seq: number; kind: Stage1ArtifactKind; file: string }>();
+  try {
+    const entries = readdirSync(folderPath, { withFileTypes: true });
+    for (const entry of entries) {
+      if (!entry.isFile()) continue;
+      const m = entry.name.match(STAGE1_ARTIFACT_FILE_RE);
+      if (m) {
+        const seq = Number.parseInt(m[1], 10);
+        const kind: Stage1ArtifactKind = m[2] === 'evidence' ? 'evidence' : 'claim';
+        if (Number.isFinite(seq) && seq > 0) {
+          result.set(entry.name, { seq, kind, file: entry.name });
+        }
+      }
+    }
+  } catch {
+    // ignore
+  }
+  return result;
+}
+
+export function loadStage1Artifacts(
+  folderPath: string,
+  workspaceDir: string,
+): Stage1Artifact[] {
+  const rawMeta = readRawStage1Meta(folderPath);
+  const metaByFile = new Map<string, RawStage1ArtifactMeta>();
+  for (const item of rawMeta.artifacts) {
+    metaByFile.set(item.file, item);
+  }
+
+  const diskMap = listStage1ArtifactFilesOnDisk(folderPath);
+  const candidateFiles = new Set<string>([
+    ...diskMap.keys(),
+    ...rawMeta.artifacts.map((a) => a.file),
+  ]);
+
+  const artifacts: Stage1Artifact[] = [];
+  for (const fileName of candidateFiles) {
+    const parsedName = diskMap.get(fileName);
+    if (!parsedName) continue;
+    const safePath = assertInsideWorkspace(workspaceDir, join(folderPath, fileName));
+    const info = safeReadText(safePath);
+    if (!info.exists || !info.content.trim()) continue;
+
+    const meta = metaByFile.get(fileName);
+    const seqStr = String(parsedName.seq).padStart(2, '0');
+    artifacts.push({
+      id: meta?.id || `artifact-${seqStr}-${parsedName.kind}`,
+      seq: parsedName.seq,
+      kind: parsedName.kind,
+      title: meta?.title || defaultStage1ArtifactTitle(parsedName.kind),
+      file: fileName,
+      path: safePath,
+      content: info.content,
+      wordCount: countWords(info.content).total,
+      sourceTopicSnapshot: meta?.sourceTopicSnapshot ?? '',
+      model: meta?.model ?? '',
+      createdAt: meta?.createdAt || toIsoTime(info.birthtimeMs || info.mtimeMs),
+      updatedAt: toIsoTime(info.mtimeMs || info.birthtimeMs),
+    });
+  }
+
+  artifacts.sort((a, b) => {
+    if (b.seq !== a.seq) return b.seq - a.seq;
+    return Date.parse(b.createdAt) - Date.parse(a.createdAt);
+  });
+
+  return artifacts;
+}
+
+export function prepareStage1Artifact(
+  workspaceDir: string,
+  articleId: string,
+  input: {
+    kind: Stage1ArtifactKind;
+    model: string;
+  },
+): {
+  file: string;
+  id: string;
+  seq: number;
+  title: string;
+  detail: ArticleDetail;
+} {
+  const loc = resolveArticleLocation(workspaceDir, articleId);
+  if (loc.isLegacy) {
+    throw new Error('Upgrade the legacy .md article to a staged folder before running Stage 01 AI helpers.');
+  }
+
+  const topicPath = assertInsideWorkspace(workspaceDir, join(loc.folderPath, '01-topic.md'));
+  const rawTopic = existsSync(topicPath) ? readFileSync(topicPath, 'utf8') : '';
+  const sourceTopicSnapshot = parseFrontmatter(rawTopic).body.trim();
+
+  const rawMeta = readRawStage1Meta(loc.folderPath);
+  const diskMap = listStage1ArtifactFilesOnDisk(loc.folderPath);
+
+  let maxSeq = 0;
+  for (const item of rawMeta.artifacts) {
+    if (item.seq > maxSeq) maxSeq = item.seq;
+  }
+  for (const diskItem of diskMap.values()) {
+    if (diskItem.seq > maxSeq) maxSeq = diskItem.seq;
+  }
+
+  const seq = maxSeq + 1;
+  const seqStr = String(seq).padStart(2, '0');
+  const file = `01-artifact-${seqStr}-${input.kind}.md`;
+  const id = `artifact-${seqStr}-${input.kind}`;
+  const title = defaultStage1ArtifactTitle(input.kind);
+
+  const nextArtifacts = rawMeta.artifacts.filter((a) => a.file !== file);
+  nextArtifacts.push({
+    id,
+    seq,
+    kind: input.kind,
+    title,
+    file,
+    sourceTopicSnapshot,
+    model: input.model,
+    createdAt: new Date().toISOString(),
+  });
+  writeRawStage1Meta(loc.folderPath, { artifacts: nextArtifacts });
+
+  return {
+    file,
+    id,
+    seq,
+    title,
+    detail: getArticleDetail(workspaceDir, articleId),
+  };
+}
+
+export function deleteStage1Artifact(
+  workspaceDir: string,
+  articleId: string,
+  file: string,
+): ArticleDetail {
+  if (!STAGE1_ARTIFACT_FILE_RE.test(file)) {
+    throw new Error(`Invalid Stage 01 artifact filename: ${file}`);
+  }
+  const loc = resolveArticleLocation(workspaceDir, articleId);
+  if (loc.isLegacy) {
+    throw new Error('Legacy articles do not contain Stage 01 artifacts.');
+  }
+
+  const targetPath = assertInsideWorkspace(workspaceDir, join(loc.folderPath, file));
+  if (existsSync(targetPath)) {
+    moveToTrash(workspaceDir, targetPath, `${loc.name}-${file}`);
+  }
+
+  const rawMeta = readRawStage1Meta(loc.folderPath);
+  const nextArtifacts = rawMeta.artifacts.filter((a) => a.file !== file);
+  if (nextArtifacts.length !== rawMeta.artifacts.length) {
+    writeRawStage1Meta(loc.folderPath, { artifacts: nextArtifacts });
+  }
+
+  return getArticleDetail(workspaceDir, articleId);
+}
+
 function readRawStage3Meta(folderPath: string): {
   activeVersion?: number;
   versions: Stage3VersionMeta[];
@@ -1001,12 +1241,14 @@ export function getArticleDetail(
     };
   });
 
+  const stage1Artifacts = loadStage1Artifacts(loc.folderPath, workspaceDir);
   const stage3 = loadStage3State(loc.folderPath);
 
   return {
     article: folderRes.summary,
     files,
     activeAiJobs,
+    stage1Artifacts,
     stage3,
   };
 }
@@ -1227,6 +1469,28 @@ export function saveStageFile(
     }
     rawMeta.activeVersion = ver;
     writeRawStage3Meta(loc.folderPath, rawMeta);
+  }
+
+  const artifactMatch = file.match(STAGE1_ARTIFACT_FILE_RE);
+  if (artifactMatch) {
+    const seq = Number.parseInt(artifactMatch[1], 10);
+    const kind: Stage1ArtifactKind = artifactMatch[2] === 'evidence' ? 'evidence' : 'claim';
+    const rawMeta = readRawStage1Meta(loc.folderPath);
+    if (!rawMeta.artifacts.some((a) => a.file === file)) {
+      const rawTopic = existsSync(topicPath) ? readFileSync(topicPath, 'utf8') : '';
+      const seqStr = String(seq).padStart(2, '0');
+      rawMeta.artifacts.push({
+        id: `artifact-${seqStr}-${kind}`,
+        seq,
+        kind,
+        title: defaultStage1ArtifactTitle(kind),
+        file,
+        sourceTopicSnapshot: parseFrontmatter(rawTopic).body.trim(),
+        model: '',
+        createdAt: new Date().toISOString(),
+      });
+      writeRawStage1Meta(loc.folderPath, rawMeta);
+    }
   }
 
   if (file === '01-topic.md') {

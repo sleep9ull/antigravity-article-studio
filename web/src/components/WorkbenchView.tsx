@@ -12,6 +12,7 @@ import type {
   StageId,
 } from '../types';
 import { MarkdownEditor } from './MarkdownEditor';
+import { Stage1ArtifactCanvas } from './Stage1ArtifactCanvas';
 import {
   type DerivativeSourceStage,
   StageDerivativesSidebarControls,
@@ -71,6 +72,7 @@ interface WorkbenchViewProps {
     model: AiModelAlias;
   }) => Promise<string | null>;
   onDeleteDerivative: (articleId: string, file: string) => Promise<void>;
+  onDeleteStage1Artifact: (articleId: string, file: string) => Promise<void>;
   onUpgradeLegacy: (articleId: string) => Promise<void>;
   onOpenInObsidian: (targetPath: string) => Promise<void>;
   onRunAi: (params: {
@@ -112,6 +114,7 @@ export const WorkbenchView: React.FC<WorkbenchViewProps> = ({
   onSyncMarkdownOutput,
   onCreateDerivative,
   onDeleteDerivative,
+  onDeleteStage1Artifact,
   onUpgradeLegacy,
   onRunAi,
   onStageChange,
@@ -120,8 +123,13 @@ export const WorkbenchView: React.FC<WorkbenchViewProps> = ({
   onClearFallbackPrompt,
 }) => {
   const { article, files } = detail;
+  const stage1Artifacts = useMemo(() => detail.stage1Artifacts ?? [], [detail.stage1Artifacts]);
   const [stage, setStage] = useState<StageId>(initialStage);
   const [selectedPlatform, setSelectedPlatform] = useState<PlatformId>('x');
+  const [selectedStage1ArtifactId, setSelectedStage1ArtifactId] = useState<string | null>(null);
+  const prevStage1ArtifactIdsRef = useRef<Set<string>>(
+    new Set(stage1Artifacts.map((a) => a.id)),
+  );
 
   const derivativeFiles = useMemo(
     () =>
@@ -201,6 +209,22 @@ export const WorkbenchView: React.FC<WorkbenchViewProps> = ({
     }
 
     setTitle(article.title);
+    const nextArtifacts = detail.stage1Artifacts ?? [];
+    const nextArtifactIds = new Set(nextArtifacts.map((a) => a.id));
+    if (isNewArticle) {
+      setSelectedStage1ArtifactId(null);
+    } else {
+      const newlyArrived = nextArtifacts.find((a) => !prevStage1ArtifactIdsRef.current.has(a.id));
+      if (newlyArrived) {
+        setSelectedStage1ArtifactId(newlyArrived.id);
+      } else {
+        setSelectedStage1ArtifactId((prevId) =>
+          prevId && nextArtifactIds.has(prevId) ? prevId : null,
+        );
+      }
+    }
+    prevStage1ArtifactIdsRef.current = nextArtifactIds;
+
     const prevDrafts = draftsMapRef.current;
     const nextDrafts: Record<string, string> = {};
     for (const f of files) {
@@ -529,6 +553,14 @@ export const WorkbenchView: React.FC<WorkbenchViewProps> = ({
       .filter((c) => c.hasText);
   }, [derivativeFiles, fileContent, files]);
 
+  const activeStage1Artifact = useMemo(
+    () =>
+      stage === '01' && selectedStage1ArtifactId
+        ? stage1Artifacts.find((a) => a.id === selectedStage1ArtifactId) ?? null
+        : null,
+    [stage, selectedStage1ArtifactId, stage1Artifacts],
+  );
+
   const activeCanvasFile = useMemo(() => {
     if (article.isLegacySingleFile) {
       return stage === '02' ? '02-draft.md' : '';
@@ -730,7 +762,7 @@ export const WorkbenchView: React.FC<WorkbenchViewProps> = ({
                         model: defaultModel,
                       });
                     }}
-                    title="帮你收窄为一句可被反驳的核心命题与读者认知缺口"
+                    title="生成只读论点逼问 Artifact，不改动你的选题原稿"
                   >
                     {runningJob?.action === 'topic_sharpen_claim' ? (
                       <>
@@ -754,7 +786,7 @@ export const WorkbenchView: React.FC<WorkbenchViewProps> = ({
                         model: defaultModel,
                       });
                     }}
-                    title="搜寻最强反方立场与一手案例线索附在文末"
+                    title="生成只读反例与一手弹药 Artifact，不改动你的选题原稿"
                   >
                     {runningJob?.action === 'topic_research_evidence' ? (
                       <>
@@ -766,6 +798,84 @@ export const WorkbenchView: React.FC<WorkbenchViewProps> = ({
                     )}
                   </button>
                 </div>
+
+                {stage1Artifacts.length > 0 ? (
+                  <>
+                    <div className="sidebar-divider" />
+                    <div className="field-group">
+                      <div className="sidebar-section-title">
+                        选题与 AI 产物 ({stage1Artifacts.length})
+                      </div>
+                      <div className="stage1-artifact-list">
+                        <button
+                          type="button"
+                          className={`stage1-artifact-item ${
+                            selectedStage1ArtifactId === null ? 'active' : ''
+                          }`}
+                          onClick={() => setSelectedStage1ArtifactId(null)}
+                        >
+                          <div className="stage3-version-top">
+                            <strong>01 选题原稿</strong>
+                            <span style={{ fontSize: 11, color: 'var(--text-tertiary)' }}>
+                              可编辑
+                            </span>
+                          </div>
+                          <div className="stage3-version-lineage">
+                            <span>核心观点与写作动机</span>
+                          </div>
+                        </button>
+
+                        {stage1Artifacts.map((item) => {
+                          const isActive = selectedStage1ArtifactId === item.id;
+                          const ts = Date.parse(item.createdAt || item.updatedAt);
+                          const timeLabel = Number.isFinite(ts)
+                            ? `${String(new Date(ts).getMonth() + 1).padStart(2, '0')}-${String(
+                                new Date(ts).getDate(),
+                              ).padStart(2, '0')} ${String(new Date(ts).getHours()).padStart(
+                                2,
+                                '0',
+                              )}:${String(new Date(ts).getMinutes()).padStart(2, '0')}`
+                            : '';
+                          const modelLabel =
+                            item.model === 'pro'
+                              ? 'Pro'
+                              : item.model === 'flash'
+                                ? 'Flash'
+                                : item.model === 'flash_lite'
+                                  ? 'Flash Lite'
+                                  : item.model;
+                          const snippet = item.sourceTopicSnapshot.replace(/\s+/g, ' ').trim();
+                          return (
+                            <button
+                              key={item.id}
+                              type="button"
+                              className={`stage1-artifact-item ${isActive ? 'active' : ''}`}
+                              onClick={() => setSelectedStage1ArtifactId(item.id)}
+                            >
+                              <div className="stage3-version-top">
+                                <strong>
+                                  #{item.seq} · {item.kind === 'claim' ? '论点逼问' : '反例与弹药'}
+                                </strong>
+                                <span style={{ fontSize: 11, color: 'var(--text-tertiary)' }}>
+                                  {item.wordCount.toLocaleString()} 字
+                                </span>
+                              </div>
+                              <div className="stage3-version-lineage">
+                                {timeLabel && <span>{timeLabel}</span>}
+                                {modelLabel && <span>· {modelLabel}</span>}
+                              </div>
+                              {snippet && <div className="stage1-artifact-snippet">{snippet}</div>}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </>
+                ) : (
+                  <div style={{ fontSize: 11.5, color: 'var(--text-tertiary)', lineHeight: 1.55 }}>
+                    每次生成都会保存为独立的只读 Markdown Artifact，方便微调观点后对比多轮结果。
+                  </div>
+                )}
 
                 {lastFallbackPrompt && (
                   <div className="sidebar-fallback-box">
@@ -1080,6 +1190,14 @@ export const WorkbenchView: React.FC<WorkbenchViewProps> = ({
                   该文章为根目录单文件，请点击左侧「一键升级为多阶段目录」以解锁此阶段。
                 </div>
               </div>
+            ) : activeStage1Artifact ? (
+              <Stage1ArtifactCanvas
+                articleTitle={article.title}
+                artifact={activeStage1Artifact}
+                onBackToEditor={() => setSelectedStage1ArtifactId(null)}
+                onCopyMarkdown={onCopyText}
+                onDeleteArtifact={(file) => onDeleteStage1Artifact(article.id, file)}
+              />
             ) : isStage3Preview ? (
               <Stage3PreviewCanvas
                 articleTitle={article.title}

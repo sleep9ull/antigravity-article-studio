@@ -617,6 +617,22 @@ export const App: React.FC = () => {
     }
   };
 
+  const handleDeleteStage1Artifact = async (articleId: string, file: string) => {
+    setBusy(true);
+    try {
+      const res = await callTool<{ detail?: ArticleDetail }>('app_delete_stage1_artifact', {
+        article_id: articleId,
+        file,
+      });
+      if (res?.detail) {
+        setActiveArticle(res.detail);
+        showBanner('info', '已将选题产物移入 .trash 回收站');
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const handleUpgradeLegacy = async (articleId: string) => {
     setBusy(true);
     try {
@@ -749,6 +765,7 @@ export const App: React.FC = () => {
           onSyncMarkdownOutput={handleSyncMarkdownOutput}
           onCreateDerivative={handleCreateDerivative}
           onDeleteDerivative={handleDeleteDerivative}
+          onDeleteStage1Artifact={handleDeleteStage1Artifact}
           onUpgradeLegacy={handleUpgradeLegacy}
           onOpenInObsidian={handleOpenInObsidian}
           onRunAi={handleRunAi}

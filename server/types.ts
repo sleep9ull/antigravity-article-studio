@@ -8,6 +8,23 @@ export type AiModelAlias = 'pro' | 'flash' | 'flash_lite';
 
 export type Stage3RevisionMode = 'reorganize' | 'targeted' | 'cleanup_dictation';
 
+export type Stage1ArtifactKind = 'claim' | 'evidence';
+
+export interface Stage1Artifact {
+  id: string;
+  seq: number;
+  kind: Stage1ArtifactKind;
+  title: string;
+  file: string;
+  path: string;
+  content: string;
+  wordCount: number;
+  sourceTopicSnapshot: string;
+  model: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export type Stage3AnnotationCategory =
   | 'fluff'
   | 'structure'
@@ -145,6 +162,7 @@ export interface ArticleDetail {
   article: ArticleSummary;
   files: StageFilePayload[];
   activeAiJobs: AiJobRecord[];
+  stage1Artifacts?: Stage1Artifact[];
   stage3?: Stage3State;
 }
 

@@ -24,12 +24,14 @@ import {
   createDerivativeFile,
   deleteArticle,
   deleteDerivativeFile,
+  deleteStage1Artifact,
   detectObsidianVaults,
   getArticleDetail,
   matchesStageFilter,
   openInObsidian,
   pickWorkspaceDirMac,
   PLATFORM_FILES,
+  prepareStage1Artifact,
   prepareStage3Revision,
   promoteStage3ToFinal,
   readStageFile,
@@ -866,8 +868,10 @@ server.registerTool(
       const resolvedSource = args.source_file?.trim() || args.source_stage;
 
       if (action === 'topic_sharpen_claim' || action === 'topic_research_evidence') {
-        targetFile = '01-topic.md';
-        prompt = buildTopicHelperPrompt(detail, action);
+        const kind = action === 'topic_sharpen_claim' ? 'claim' : 'evidence';
+        const prep = prepareStage1Artifact(workspaceDir, args.article_id, { kind, model });
+        targetFile = prep.file;
+        prompt = buildTopicHelperPrompt(prep.detail, action, targetFile);
       } else if (action === 'final_slop_check') {
         targetFile = '04-audit.md';
         prompt = buildFinalSlopAuditPrompt(detail);
@@ -924,7 +928,7 @@ server.registerTool(
         dispatch.dispatched
           ? `Dispatched AI task (${dispatch.conversationId})`
           : `AI task prepared (fallback required: ${dispatch.fallbackReason || 'no LS env'})`,
-        { ...dispatch, job },
+        { ...dispatch, job, targetFile },
       );
     } catch (err) {
       return errResult(err instanceof Error ? err.message : String(err));
@@ -945,6 +949,28 @@ const Stage3AnnotationSchema = z.object({
   createdAt: z.string(),
   updatedAt: z.string(),
 });
+
+server.registerTool(
+  'app_delete_stage1_artifact',
+  {
+    title: 'App Delete Stage 1 Artifact',
+    description: 'Internal UI tool: move a Stage 01 AI artifact file into workspace .trash.',
+    inputSchema: {
+      article_id: z.string(),
+      file: z.string(),
+    },
+    _meta: APP_ONLY_META,
+  },
+  async (args) => {
+    try {
+      const workspaceDir = requireWorkspaceDir(dataDir);
+      const detail = deleteStage1Artifact(workspaceDir, args.article_id, args.file);
+      return okResult(`Deleted Stage 01 artifact ${args.file}`, { detail });
+    } catch (err) {
+      return errResult(err instanceof Error ? err.message : String(err));
+    }
+  },
+);
 
 server.registerTool(
   'app_save_stage3_state',
