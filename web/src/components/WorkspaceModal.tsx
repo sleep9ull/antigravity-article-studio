@@ -204,12 +204,7 @@ export const WorkspaceModal: React.FC<WorkspaceModalProps> = ({
                 <span className="settings-radio-dot" aria-hidden="true" />
                 <span className="settings-option-head-text">
                   <span className="settings-option-title-row">
-                    <span className="settings-option-title-group">
-                      <span className="settings-option-title">2. 自定义本地目录</span>
-                      {isCustomObsidian && (
-                        <span className="settings-obsidian-tag">Obsidian</span>
-                      )}
-                    </span>
+                    <span className="settings-option-title">2. 自定义本地目录</span>
                     {activeMode === 'custom' && (
                       <span className="settings-active-pill">当前使用</span>
                     )}
@@ -222,13 +217,20 @@ export const WorkspaceModal: React.FC<WorkspaceModalProps> = ({
 
               {storageMode === 'custom' && (
                 <div className="settings-option-body">
-                  <div className="settings-path-box">
-                    {trimmedCustomPath || (
+                  {trimmedCustomPath ? (
+                    <div className="settings-path-box settings-path-box-row">
+                      <span className="settings-path-text">{trimmedCustomPath}</span>
+                      {isCustomObsidian && (
+                        <span className="settings-obsidian-tag">Obsidian</span>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="settings-path-box">
                       <span style={{ color: 'var(--text-tertiary)' }}>
                         尚未选择文件夹，请点击下方按钮在 Finder 中选择
                       </span>
-                    )}
-                  </div>
+                    </div>
+                  )}
                   <div
                     style={{
                       display: 'flex',

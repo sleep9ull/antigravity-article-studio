@@ -2378,13 +2378,6 @@ mark.as-anno-mark.pending {
   gap: 8px;
 }
 
-.settings-option-title-group {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-}
-
 .settings-option-title {
   font-size: 13.5px;
   font-weight: 600;
@@ -2412,9 +2405,11 @@ mark.as-anno-mark.pending {
   border-radius: 999px;
   background: rgba(124, 58, 237, 0.12);
   color: #7c3aed;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   font-size: 11px;
   font-weight: 600;
   white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .settings-option-body {
@@ -2433,6 +2428,19 @@ mark.as-anno-mark.pending {
   border: 1px solid var(--border-secondary);
   padding: 7px 10px;
   border-radius: 6px;
+  word-break: break-all;
+}
+
+.settings-path-box-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.settings-path-text {
+  min-width: 0;
+  flex: 1;
   word-break: break-all;
 }
 
