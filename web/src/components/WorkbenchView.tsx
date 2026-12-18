@@ -126,7 +126,9 @@ export const WorkbenchView: React.FC<WorkbenchViewProps> = ({
   const stage1Artifacts = useMemo(() => detail.stage1Artifacts ?? [], [detail.stage1Artifacts]);
   const [stage, setStage] = useState<StageId>(initialStage);
   const [selectedPlatform, setSelectedPlatform] = useState<PlatformId>('x');
-  const [selectedStage1ArtifactId, setSelectedStage1ArtifactId] = useState<string | null>(null);
+  const [selectedStage1ArtifactId, setSelectedStage1ArtifactId] = useState<string | null>(
+    () => stage1Artifacts[0]?.id ?? null,
+  );
   const prevStage1ArtifactIdsRef = useRef<Set<string>>(
     new Set(stage1Artifacts.map((a) => a.id)),
   );
@@ -212,14 +214,14 @@ export const WorkbenchView: React.FC<WorkbenchViewProps> = ({
     const nextArtifacts = detail.stage1Artifacts ?? [];
     const nextArtifactIds = new Set(nextArtifacts.map((a) => a.id));
     if (isNewArticle) {
-      setSelectedStage1ArtifactId(null);
+      setSelectedStage1ArtifactId(nextArtifacts[0]?.id ?? null);
     } else {
       const newlyArrived = nextArtifacts.find((a) => !prevStage1ArtifactIdsRef.current.has(a.id));
       if (newlyArrived) {
         setSelectedStage1ArtifactId(newlyArrived.id);
       } else {
         setSelectedStage1ArtifactId((prevId) =>
-          prevId && nextArtifactIds.has(prevId) ? prevId : null,
+          prevId && nextArtifactIds.has(prevId) ? prevId : (nextArtifacts[0]?.id ?? null),
         );
       }
     }
@@ -555,11 +557,19 @@ export const WorkbenchView: React.FC<WorkbenchViewProps> = ({
 
   const activeStage1Artifact = useMemo(
     () =>
-      stage === '01' && selectedStage1ArtifactId
-        ? stage1Artifacts.find((a) => a.id === selectedStage1ArtifactId) ?? null
+      stage === '01'
+        ? stage1Artifacts.find((a) => a.id === selectedStage1ArtifactId) ??
+          stage1Artifacts[0] ??
+          null
         : null,
     [stage, selectedStage1ArtifactId, stage1Artifacts],
   );
+
+  const stage1RunningAction =
+    runningJob?.action === 'topic_sharpen_claim' ||
+    runningJob?.action === 'topic_research_evidence'
+      ? runningJob.action
+      : null;
 
   const activeCanvasFile = useMemo(() => {
     if (article.isLegacySingleFile) {
@@ -804,29 +814,11 @@ export const WorkbenchView: React.FC<WorkbenchViewProps> = ({
                     <div className="sidebar-divider" />
                     <div className="field-group">
                       <div className="sidebar-section-title">
-                        选题与 AI 产物 ({stage1Artifacts.length})
+                        AI 产物历史 ({stage1Artifacts.length})
                       </div>
                       <div className="stage1-artifact-list">
-                        <button
-                          type="button"
-                          className={`stage1-artifact-item ${
-                            selectedStage1ArtifactId === null ? 'active' : ''
-                          }`}
-                          onClick={() => setSelectedStage1ArtifactId(null)}
-                        >
-                          <div className="stage3-version-top">
-                            <strong>01 选题原稿</strong>
-                            <span style={{ fontSize: 11, color: 'var(--text-tertiary)' }}>
-                              可编辑
-                            </span>
-                          </div>
-                          <div className="stage3-version-lineage">
-                            <span>核心观点与写作动机</span>
-                          </div>
-                        </button>
-
                         {stage1Artifacts.map((item) => {
-                          const isActive = selectedStage1ArtifactId === item.id;
+                          const isActive = activeStage1Artifact?.id === item.id;
                           const ts = Date.parse(item.createdAt || item.updatedAt);
                           const timeLabel = Number.isFinite(ts)
                             ? `${String(new Date(ts).getMonth() + 1).padStart(2, '0')}-${String(
@@ -873,7 +865,7 @@ export const WorkbenchView: React.FC<WorkbenchViewProps> = ({
                   </>
                 ) : (
                   <div style={{ fontSize: 11.5, color: 'var(--text-tertiary)', lineHeight: 1.55 }}>
-                    每次生成都会保存为独立的只读 Markdown Artifact，方便微调观点后对比多轮结果。
+                    每次生成都会在右侧呈现只读 Markdown，多轮结果自动保留。
                   </div>
                 )}
 
@@ -1183,99 +1175,129 @@ export const WorkbenchView: React.FC<WorkbenchViewProps> = ({
 
         {/* Right Main Canvas */}
         <main className="workbench-main">
-          <div className="stage-section">
-            {article.isLegacySingleFile && stage !== '02' ? (
-              <div className="stage-column">
-                <div className="pure-empty-note">
-                  该文章为根目录单文件，请点击左侧「一键升级为多阶段目录」以解锁此阶段。
-                </div>
-              </div>
-            ) : activeStage1Artifact ? (
-              <Stage1ArtifactCanvas
-                articleTitle={article.title}
-                artifact={activeStage1Artifact}
-                onBackToEditor={() => setSelectedStage1ArtifactId(null)}
-                onCopyMarkdown={onCopyText}
-                onDeleteArtifact={(file) => onDeleteStage1Artifact(article.id, file)}
-              />
-            ) : isStage3Preview ? (
-              <Stage3PreviewCanvas
-                articleTitle={article.title}
-                markdown={activeStage3Markdown}
-                activeVersionMeta={activeStage3Meta}
-                activeVersionNumber={activeStage3Version}
-                annotations={activeStage3Annotations}
-                generalFeedback={activeStage3GeneralFeedback}
-                activeAnnotationId={activeAnnotationId}
-                jumpRequestTick={jumpRequestTick}
-                onChangeGeneralFeedback={handleChangeGeneralFeedback}
-                onBlurGeneralFeedback={() => void flushStage3Feedback()}
-                onAddAnnotation={handleAddAnnotation}
-                onUpdateAnnotationComment={handleUpdateAnnotationComment}
-                onDeleteAnnotation={handleDeleteAnnotation}
-                onSelectAnnotation={setActiveAnnotationId}
-              />
-            ) : (
-              <div className="stage-column">
-                {stage === '06' && (
-                  <div className="stage6-badge-row">
-                    <span className="stage3-version-pill">
-                      06 · {activePlatformDef.label} ({activePlatformDef.desc})
-                    </span>
-                  </div>
-                )}
-
-                <input
-                  className="pure-inline-title"
-                  style={stage === '06' ? { paddingTop: 10 } : undefined}
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value)}
-                  onBlur={commitTitleIfChanged}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      e.preventDefault();
-                      commitTitleIfChanged();
-                      editorTextareaRef.current?.focus();
-                    }
-                  }}
-                  placeholder="未命名文章"
-                  aria-label="文章标题"
-                />
-
-                {stage === '05' && !selectedDerivativeFile ? (
-                  <div className="pure-empty-note">
-                    请在左侧「05 衍生版本」点击「+ 新建」，创建英文版、摘要或其它衍生稿后直接在此写作。
-                  </div>
-                ) : (
+          {stage === '01' && !article.isLegacySingleFile ? (
+            <div className="stage1-split">
+              <section className="stage1-editor-pane">
+                <div className="stage1-pane-inner">
+                  <input
+                    className="pure-inline-title"
+                    value={title}
+                    onChange={(e) => setTitle(e.target.value)}
+                    onBlur={commitTitleIfChanged}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        commitTitleIfChanged();
+                        editorTextareaRef.current?.focus();
+                      }
+                    }}
+                    placeholder="未命名文章"
+                    aria-label="文章标题"
+                  />
                   <MarkdownEditor
                     textareaRef={editorTextareaRef}
-                    value={activeCanvasContent}
-                    onChange={(next) => {
-                      if (activeCanvasFile) {
-                        handleFileChange(activeCanvasFile, next);
+                    value={fileContent('01-topic.md')}
+                    onChange={(next) => handleFileChange('01-topic.md', next)}
+                    onSave={() => void flushFileSave('01-topic.md')}
+                    placeholder="围绕标题简要展开：核心观点、写作动机或灵感记录..."
+                  />
+                </div>
+              </section>
+
+              <section className="stage1-artifact-pane">
+                <Stage1ArtifactCanvas
+                  artifact={activeStage1Artifact}
+                  runningAction={stage1RunningAction}
+                  onCopyMarkdown={onCopyText}
+                  onDeleteArtifact={(file) => onDeleteStage1Artifact(article.id, file)}
+                />
+              </section>
+            </div>
+          ) : (
+            <div className="stage-section">
+              {article.isLegacySingleFile && stage !== '02' ? (
+                <div className="stage-column">
+                  <div className="pure-empty-note">
+                    该文章为根目录单文件，请点击左侧「一键升级为多阶段目录」以解锁此阶段。
+                  </div>
+                </div>
+              ) : isStage3Preview ? (
+                <Stage3PreviewCanvas
+                  articleTitle={article.title}
+                  markdown={activeStage3Markdown}
+                  activeVersionMeta={activeStage3Meta}
+                  activeVersionNumber={activeStage3Version}
+                  annotations={activeStage3Annotations}
+                  generalFeedback={activeStage3GeneralFeedback}
+                  activeAnnotationId={activeAnnotationId}
+                  jumpRequestTick={jumpRequestTick}
+                  onChangeGeneralFeedback={handleChangeGeneralFeedback}
+                  onBlurGeneralFeedback={() => void flushStage3Feedback()}
+                  onAddAnnotation={handleAddAnnotation}
+                  onUpdateAnnotationComment={handleUpdateAnnotationComment}
+                  onDeleteAnnotation={handleDeleteAnnotation}
+                  onSelectAnnotation={setActiveAnnotationId}
+                />
+              ) : (
+                <div className="stage-column">
+                  {stage === '06' && (
+                    <div className="stage6-badge-row">
+                      <span className="stage3-version-pill">
+                        06 · {activePlatformDef.label} ({activePlatformDef.desc})
+                      </span>
+                    </div>
+                  )}
+
+                  <input
+                    className="pure-inline-title"
+                    style={stage === '06' ? { paddingTop: 10 } : undefined}
+                    value={title}
+                    onChange={(e) => setTitle(e.target.value)}
+                    onBlur={commitTitleIfChanged}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        commitTitleIfChanged();
+                        editorTextareaRef.current?.focus();
                       }
                     }}
-                    onSave={() => {
-                      if (activeCanvasFile) {
-                        void flushFileSave(activeCanvasFile);
-                      }
-                    }}
-                    placeholder={
-                      stage === '01'
-                        ? '围绕标题简要展开：核心观点、写作动机或灵感记录...'
-                        : stage === '02'
+                    placeholder="未命名文章"
+                    aria-label="文章标题"
+                  />
+
+                  {stage === '05' && !selectedDerivativeFile ? (
+                    <div className="pure-empty-note">
+                      请在左侧「05 衍生版本」点击「+ 新建」，创建英文版、摘要或其它衍生稿后直接在此写作。
+                    </div>
+                  ) : (
+                    <MarkdownEditor
+                      textareaRef={editorTextareaRef}
+                      value={activeCanvasContent}
+                      onChange={(next) => {
+                        if (activeCanvasFile) {
+                          handleFileChange(activeCanvasFile, next);
+                        }
+                      }}
+                      onSave={() => {
+                        if (activeCanvasFile) {
+                          void flushFileSave(activeCanvasFile);
+                        }
+                      }}
+                      placeholder={
+                        stage === '02'
                           ? '开始写作你的人类完整初稿（02-draft.md）...'
                           : stage === '04'
                             ? '这里保存文章的最终定稿（04-final.md），可从左侧「03 审核稿」直接导入或手动精修...'
                             : stage === '05'
                               ? `开始编辑 ${selectedDerivativeFile}...`
                               : `这里显示「${activePlatformDef.label}」平台发布稿（${activePlatformDef.file}），点击左侧生成或直接微调...`
-                    }
-                  />
-                )}
-              </div>
-            )}
-          </div>
+                      }
+                    />
+                  )}
+                </div>
+              )}
+            </div>
+          )}
         </main>
       </div>
     </div>

@@ -3,9 +3,8 @@ import type { Stage1Artifact } from '../types';
 import { renderSafeMarkdownHtml } from '../utils/markdown';
 
 interface Stage1ArtifactCanvasProps {
-  articleTitle: string;
-  artifact: Stage1Artifact;
-  onBackToEditor: () => void;
+  artifact: Stage1Artifact | null;
+  runningAction?: 'topic_sharpen_claim' | 'topic_research_evidence' | null;
   onCopyMarkdown: (text: string, label: string) => Promise<void>;
   onDeleteArtifact: (file: string) => Promise<void>;
 }
@@ -31,9 +30,8 @@ function formatModelLabel(model: string): string {
 }
 
 export const Stage1ArtifactCanvas: React.FC<Stage1ArtifactCanvasProps> = ({
-  articleTitle,
   artifact,
-  onBackToEditor,
+  runningAction = null,
   onCopyMarkdown,
   onDeleteArtifact,
 }) => {
@@ -43,12 +41,39 @@ export const Stage1ArtifactCanvas: React.FC<Stage1ArtifactCanvasProps> = ({
   useEffect(() => {
     setConfirmDelete(false);
     setSnapshotExpanded(false);
-  }, [artifact.id]);
+  }, [artifact?.id]);
 
   const renderedHtml = useMemo(
-    () => renderSafeMarkdownHtml(artifact.content),
-    [artifact.content],
+    () => (artifact ? renderSafeMarkdownHtml(artifact.content) : ''),
+    [artifact],
   );
+
+  if (!artifact) {
+    return (
+      <div className="stage1-artifact-inner">
+        <div className="stage1-artifact-empty">
+          {runningAction ? (
+            <div className="stage1-artifact-empty-running">
+              <span className="spinner" />
+              <span>
+                {runningAction === 'topic_sharpen_claim'
+                  ? 'Agent 正在提炼单一命题与认知缺口…'
+                  : 'Agent 正在调研反方观点与一手线索…'}
+              </span>
+            </div>
+          ) : (
+            <>
+              <div className="stage1-artifact-empty-title">Agent 参考材料</div>
+              <p className="stage1-artifact-empty-desc">
+                在左侧撰写并微调核心观点，点击左侧栏「收敛单一论点（Claim）」或「调研反例与一手弹药」，结果将以只读
+                Markdown 呈现于此；每轮产物都会自动保留。
+              </p>
+            </>
+          )}
+        </div>
+      </div>
+    );
+  }
 
   const trimmedSnapshot = artifact.sourceTopicSnapshot.trim();
   const needsExpand =
@@ -57,14 +82,21 @@ export const Stage1ArtifactCanvas: React.FC<Stage1ArtifactCanvasProps> = ({
   const modelLabel = formatModelLabel(artifact.model);
 
   return (
-    <div className="stage-column">
+    <div className="stage1-artifact-inner">
       <div className="stage1-artifact-header">
+        {runningAction && (
+          <div className="stage1-artifact-running-bar">
+            <span className="spinner" />
+            <span>正在生成新一轮材料，完成后自动切换…</span>
+          </div>
+        )}
+
         <div className="stage1-artifact-topbar">
           <div className="stage1-artifact-meta">
             <span className="stage3-version-pill">
               #{artifact.seq} · {artifact.title}
             </span>
-            <span className="stage1-artifact-readonly-tag">只读预览</span>
+            <span className="stage1-artifact-readonly-tag">只读</span>
             {formattedTime && <span>{formattedTime}</span>}
             {modelLabel && <span>· {modelLabel}</span>}
             <span>· {artifact.wordCount.toLocaleString()} 字</span>
@@ -107,17 +139,8 @@ export const Stage1ArtifactCanvas: React.FC<Stage1ArtifactCanvasProps> = ({
                 删除
               </button>
             )}
-            <button
-              type="button"
-              className="btn btn-sm stage1-back-btn"
-              onClick={onBackToEditor}
-            >
-              ← 编辑选题
-            </button>
           </div>
         </div>
-
-        <h1 className="stage3-readonly-title">{articleTitle || '未命名文章'}</h1>
 
         {trimmedSnapshot && (
           <div className="stage1-artifact-source">
@@ -148,17 +171,6 @@ export const Stage1ArtifactCanvas: React.FC<Stage1ArtifactCanvasProps> = ({
         className="md-preview stage1-artifact-body"
         dangerouslySetInnerHTML={{ __html: renderedHtml }}
       />
-
-      <div className="stage1-artifact-footer">
-        <span>可返回微调「核心观点 / 写作动机」后再次生成，历史产物会自动保留。</span>
-        <button
-          type="button"
-          className="btn btn-sm stage1-back-btn"
-          onClick={onBackToEditor}
-        >
-          ← 返回编辑选题原稿
-        </button>
-      </div>
     </div>
   );
 };
