@@ -92,9 +92,10 @@ export const StageReviewSidebarControls: React.FC<StageReviewSidebarControlsProp
     stage3.activeVersion === 0 ? '02 初稿' : `第 ${stage3.activeVersion} 版`;
 
   return (
-    <div className="sidebar-panel-stack">
-      {/* Version History */}
-      <div className="field-group">
+    <div className="sidebar-stage-container">
+      <div className="sidebar-stage-scroll">
+        {/* Version History */}
+        <div className="field-group">
         <div className="sidebar-section-title">版本历史</div>
         {stage3.versions.length === 0 ? (
           <div className="stage3-version-list">
@@ -218,8 +219,9 @@ export const StageReviewSidebarControls: React.FC<StageReviewSidebarControlsProp
         )}
       </div>
 
-      {/* Two-beat Adversarial Diagnosis + Revision */}
+      {/* Two-beat Adversarial Diagnosis + Revision Settings */}
       <div className="field-group">
+        <div className="sidebar-section-title">AI 审校设置</div>
         <select
           className="select"
           value={model}
@@ -230,24 +232,6 @@ export const StageReviewSidebarControls: React.FC<StageReviewSidebarControlsProp
           <option value="flash">模型: Flash</option>
           <option value="flash_lite">模型: Flash Lite</option>
         </select>
-
-        <button
-          type="button"
-          className="btn btn-sm"
-          style={{ width: '100%' }}
-          disabled={(!hasDraft && stage3.versions.length === 0) || Boolean(runningJob)}
-          onClick={() => void onRunDiagnosis(model)}
-          title="第 1 拍：AI 先诊断问题并在右侧生成批注，不改动正文"
-        >
-          {runningJob?.action === 'stage3_diagnose' ? (
-            <>
-              <span className="spinner" />
-              <span>AI 诊断中…</span>
-            </>
-          ) : (
-            'AI 诊断（生成批注）'
-          )}
-        </button>
 
         <select
           className="select"
@@ -260,37 +244,9 @@ export const StageReviewSidebarControls: React.FC<StageReviewSidebarControlsProp
           <option value="cleanup_dictation">模式: 清理口述稿</option>
         </select>
 
-        <button
-          type="button"
-          className="btn btn-primary btn-sm"
-          style={{ width: '100%' }}
-          disabled={(!hasDraft && stage3.versions.length === 0) || Boolean(runningJob)}
-          onClick={() => void onStartRevision(model, revisionMode)}
-        >
-          {runningJob && runningJob.action !== 'stage3_diagnose' ? (
-            <>
-              <span className="spinner" />
-              <span>AI 修改中…</span>
-            </>
-          ) : (
-            '开始修改'
-          )}
-        </button>
-
-        <div style={{ fontSize: 11, color: 'var(--text-tertiary)', textAlign: 'center' }}>
+        <div style={{ fontSize: 11, color: 'var(--text-tertiary)' }}>
           基于 {sourceLabel} → 生成 第 {nextVersionNumber} 版
         </div>
-
-        <button
-          type="button"
-          className="btn btn-sm"
-          style={{ width: '100%' }}
-          disabled={(!hasDraft && stage3.versions.length === 0) || Boolean(runningJob)}
-          onClick={() => void onPromoteToFinal(stage3.activeVersion)}
-          title="将当前版本内容设为 04 定稿"
-        >
-          设为 04 定稿 →
-        </button>
 
         {runningJob && (
           <div style={{ fontSize: 11.5, color: 'var(--text-info)', display: 'flex', gap: 6, alignItems: 'center' }}>
@@ -331,6 +287,55 @@ export const StageReviewSidebarControls: React.FC<StageReviewSidebarControlsProp
             </div>
           </div>
         )}
+      </div>
+      </div>
+
+      <div className="sidebar-footer-actions">
+        <button
+          type="button"
+          className="btn btn-sm"
+          style={{ width: '100%' }}
+          disabled={(!hasDraft && stage3.versions.length === 0) || Boolean(runningJob)}
+          onClick={() => void onRunDiagnosis(model)}
+          title="第 1 拍：AI 先诊断问题并在右侧生成批注，不改动正文"
+        >
+          {runningJob?.action === 'stage3_diagnose' ? (
+            <>
+              <span className="spinner" />
+              <span>AI 诊断中…</span>
+            </>
+          ) : (
+            'AI 诊断（生成批注）'
+          )}
+        </button>
+
+        <button
+          type="button"
+          className="btn btn-primary btn-sm"
+          style={{ width: '100%' }}
+          disabled={(!hasDraft && stage3.versions.length === 0) || Boolean(runningJob)}
+          onClick={() => void onStartRevision(model, revisionMode)}
+        >
+          {runningJob && runningJob.action !== 'stage3_diagnose' ? (
+            <>
+              <span className="spinner" />
+              <span>AI 修改中…</span>
+            </>
+          ) : (
+            '开始修改'
+          )}
+        </button>
+
+        <button
+          type="button"
+          className="btn btn-sm"
+          style={{ width: '100%' }}
+          disabled={(!hasDraft && stage3.versions.length === 0) || Boolean(runningJob)}
+          onClick={() => void onPromoteToFinal(stage3.activeVersion)}
+          title="将当前版本内容设为 04 定稿"
+        >
+          设为 04 定稿 →
+        </button>
       </div>
     </div>
   );

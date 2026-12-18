@@ -93,8 +93,9 @@ export const StageDerivativesSidebarControls: React.FC<StageDerivativesSidebarCo
   };
 
   return (
-    <div className="sidebar-panel-stack">
-      <div className="field-group">
+    <div className="sidebar-stage-container">
+      <div className="sidebar-stage-scroll">
+        <div className="field-group">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <span className="sidebar-section-title">05 衍生版本</span>
           <button
@@ -132,7 +133,7 @@ export const StageDerivativesSidebarControls: React.FC<StageDerivativesSidebarCo
 
       {activeFile && (
         <div className="field-group">
-          <div className="sidebar-section-title">AI 生成与更新</div>
+          <div className="sidebar-section-title">AI 生成配置</div>
           <select
             className="select"
             value={sourceStage}
@@ -168,30 +169,6 @@ export const StageDerivativesSidebarControls: React.FC<StageDerivativesSidebarCo
             onChange={(e) => setInstructions(e.target.value)}
             placeholder="具体改写要求：例如「面向英文技术专栏读者，保持克制与节奏感」"
           />
-
-          <button
-            type="button"
-            className="btn btn-primary btn-sm"
-            style={{ width: '100%' }}
-            disabled={!hasSource || Boolean(runningJob)}
-            onClick={() =>
-              onRunAiDerivative({
-                targetFile: activeFile.file,
-                sourceStage,
-                instructions,
-                model,
-              })
-            }
-          >
-            {runningJob ? (
-              <>
-                <span className="spinner" />
-                <span>生成中…</span>
-              </>
-            ) : (
-              `AI 生成 / 更新 ${activeFile.file}`
-            )}
-          </button>
 
           {runningJob && (
             <div style={{ fontSize: 11.5, color: 'var(--text-info)', display: 'flex', gap: 6, alignItems: 'center' }}>
@@ -268,15 +245,53 @@ export const StageDerivativesSidebarControls: React.FC<StageDerivativesSidebarCo
           </div>
         </div>
       )}
+      </div>
 
-      <button
-        type="button"
-        className="btn btn-sm"
-        style={{ width: '100%' }}
-        onClick={onGoStage6}
-      >
-        进入 06 发布 →
-      </button>
+      <div className="sidebar-footer-actions">
+        {activeFile ? (
+          <button
+            type="button"
+            className="btn btn-primary btn-sm"
+            style={{ width: '100%' }}
+            disabled={!hasSource || Boolean(runningJob)}
+            onClick={() =>
+              onRunAiDerivative({
+                targetFile: activeFile.file,
+                sourceStage,
+                instructions,
+                model,
+              })
+            }
+          >
+            {runningJob ? (
+              <>
+                <span className="spinner" />
+                <span>生成中…</span>
+              </>
+            ) : (
+              `AI 生成 / 更新 ${activeFile.file}`
+            )}
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="btn btn-primary btn-sm"
+            style={{ width: '100%' }}
+            onClick={() => setShowCreateModal(true)}
+          >
+            + 新建衍生稿
+          </button>
+        )}
+
+        <button
+          type="button"
+          className="btn btn-sm"
+          style={{ width: '100%' }}
+          onClick={onGoStage6}
+        >
+          进入 06 发布 →
+        </button>
+      </div>
 
       {showCreateModal && (
         <div className="modal-backdrop" onClick={() => setShowCreateModal(false)}>

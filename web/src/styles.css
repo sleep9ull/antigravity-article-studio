@@ -1189,11 +1189,18 @@ textarea {
   flex-shrink: 0;
   border-right: 1px solid var(--border-primary);
   background: var(--bg-secondary);
-  padding: 12px;
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  overflow-y: auto;
+  overflow: hidden;
+}
+
+.sidebar-top-block {
+  flex-shrink: 0;
+  padding: 12px 12px 10px;
+  border-bottom: 1px solid var(--border-secondary);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 
 .sidebar-top-nav {
@@ -1216,9 +1223,79 @@ textarea {
 }
 
 .sidebar-tools {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.sidebar-stage-container {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.sidebar-stage-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 12px;
   display: flex;
   flex-direction: column;
   gap: 12px;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.sidebar-stage-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.sidebar-footer-actions {
+  flex-shrink: 0;
+  padding: 10px 12px 12px;
+  border-top: 1px solid var(--border-primary);
+  background: var(--bg-secondary);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.sidebar-status-card {
+  padding: 10px 11px;
+  border-radius: 8px;
+  border: 1px solid var(--border-secondary);
+  background: var(--bg-primary);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.sidebar-status-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.sidebar-status-row strong {
+  color: var(--text-primary);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.sidebar-status-note {
+  padding-top: 4px;
+  border-top: 1px solid var(--border-secondary);
+  font-size: 11.5px;
+  line-height: 1.55;
+  color: var(--text-tertiary);
 }
 
 .sidebar-panel-stack {
@@ -2415,7 +2492,14 @@ mark.as-anno-mark.pending {
     max-height: 44vh;
     border-right: none;
     border-bottom: 1px solid var(--border-primary);
-    padding: 10px 12px;
+    padding: 0;
+    overflow-y: auto;
+  }
+  .sidebar-tools,
+  .sidebar-stage-container,
+  .sidebar-stage-scroll {
+    overflow: visible;
+    flex: none;
   }
   .sidebar-stepper {
     display: grid;

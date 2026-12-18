@@ -64,8 +64,9 @@ export const StageOutputsSidebarControls: React.FC<StageOutputsSidebarControlsPr
   const hasSource = sourceOptions.length > 0;
 
   return (
-    <div className="sidebar-panel-stack">
-      <div className="field-group">
+    <div className="sidebar-stage-container">
+      <div className="sidebar-stage-scroll">
+        <div className="field-group">
         <div className="sidebar-section-title">06 媒体平台</div>
         <div className="sidebar-pill-stack">
           {PLATFORM_DEFS.map((plat) => {
@@ -111,18 +112,6 @@ export const StageOutputsSidebarControls: React.FC<StageOutputsSidebarControlsPr
           )}
         </select>
 
-        {selectedPlatform === 'markdown' && (
-          <button
-            type="button"
-            className="btn btn-primary btn-sm"
-            style={{ width: '100%' }}
-            disabled={!hasSource || Boolean(runningJob)}
-            onClick={() => void onSyncMarkdownDirect(resolvedSource)}
-          >
-            从源稿直接同步直出
-          </button>
-        )}
-
         <select
           className="select"
           value={model}
@@ -141,42 +130,6 @@ export const StageOutputsSidebarControls: React.FC<StageOutputsSidebarControlsPr
           onChange={(e) => setInstructions(e.target.value)}
           placeholder={`针对「${activeDef.label}」的可选要求...`}
         />
-
-        <button
-          type="button"
-          className={`btn ${selectedPlatform === 'markdown' ? '' : 'btn-primary'} btn-sm`}
-          style={{ width: '100%' }}
-          disabled={!hasSource || Boolean(runningJob)}
-          onClick={() =>
-            void onRunPlatformAi({
-              platform: selectedPlatform,
-              sourceFile: resolvedSource,
-              instructions,
-              model,
-            })
-          }
-        >
-          {runningJob ? (
-            <>
-              <span className="spinner" />
-              <span>生成中…</span>
-            </>
-          ) : selectedPlatform === 'markdown' ? (
-            'AI 规范排版直出'
-          ) : (
-            `AI 生成 ${activeDef.label}`
-          )}
-        </button>
-
-        <button
-          type="button"
-          className="btn btn-sm"
-          style={{ width: '100%' }}
-          disabled={!activePlatformContent.trim()}
-          onClick={() => void onCopyText(activePlatformContent, `${activeDef.label} 内容`)}
-        >
-          复制{activeDef.label}内容
-        </button>
 
         {runningJob && (
           <div style={{ fontSize: 11.5, color: 'var(--text-info)', display: 'flex', gap: 6, alignItems: 'center' }}>
@@ -217,6 +170,57 @@ export const StageOutputsSidebarControls: React.FC<StageOutputsSidebarControlsPr
             </div>
           </div>
         )}
+      </div>
+      </div>
+
+      <div className="sidebar-footer-actions">
+        {selectedPlatform === 'markdown' && (
+          <button
+            type="button"
+            className="btn btn-primary btn-sm"
+            style={{ width: '100%' }}
+            disabled={!hasSource || Boolean(runningJob)}
+            onClick={() => void onSyncMarkdownDirect(resolvedSource)}
+          >
+            从源稿直接同步直出
+          </button>
+        )}
+
+        <button
+          type="button"
+          className={`btn ${selectedPlatform === 'markdown' ? '' : 'btn-primary'} btn-sm`}
+          style={{ width: '100%' }}
+          disabled={!hasSource || Boolean(runningJob)}
+          onClick={() =>
+            void onRunPlatformAi({
+              platform: selectedPlatform,
+              sourceFile: resolvedSource,
+              instructions,
+              model,
+            })
+          }
+        >
+          {runningJob ? (
+            <>
+              <span className="spinner" />
+              <span>生成中…</span>
+            </>
+          ) : selectedPlatform === 'markdown' ? (
+            'AI 规范排版直出'
+          ) : (
+            `AI 生成 ${activeDef.label}`
+          )}
+        </button>
+
+        <button
+          type="button"
+          className="btn btn-sm"
+          style={{ width: '100%' }}
+          disabled={!activePlatformContent.trim()}
+          onClick={() => void onCopyText(activePlatformContent, `${activeDef.label} 内容`)}
+        >
+          复制{activeDef.label}内容
+        </button>
       </div>
     </div>
   );

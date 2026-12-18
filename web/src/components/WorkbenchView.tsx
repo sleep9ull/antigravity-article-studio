@@ -12,6 +12,7 @@ import type {
   StageId,
 } from '../types';
 import { MarkdownEditor } from './MarkdownEditor';
+import { countMarkdownWords } from '../utils/markdown';
 import { Stage1ArtifactCanvas } from './Stage1ArtifactCanvas';
 import { Stage2ReferencePane } from './Stage2ReferencePane';
 import {
@@ -576,6 +577,10 @@ export const WorkbenchView: React.FC<WorkbenchViewProps> = ({
       : null;
   const hasStage1Artifacts = stage1Artifacts.length > 0;
 
+  const draftStats = useMemo(
+    () => countMarkdownWords(fileContent('02-draft.md')),
+    [fileContent],
+  );
   const activeCanvasFile = useMemo(() => {
     if (article.isLegacySingleFile) {
       return stage === '02' ? '02-draft.md' : '';
@@ -600,7 +605,7 @@ export const WorkbenchView: React.FC<WorkbenchViewProps> = ({
       <div className="workbench-workspace">
         <aside className="workbench-sidebar" aria-label="写作流程与功能区">
           {/* Upper Section: Navigation & 6 Steps */}
-          <div className="sidebar-section">
+          <div className="sidebar-top-block">
             <div className="sidebar-top-nav">
               <button type="button" className="btn btn-sm" onClick={() => void handleBack()}>
                 ← 返回总览
@@ -728,69 +733,35 @@ export const WorkbenchView: React.FC<WorkbenchViewProps> = ({
             </div>
           </div>
 
-          <div className="sidebar-divider" />
-
-          {/* Lower Section: Stage Controls */}
+          {/* Lower Section: Scrollable Status/Lists + Bottom Action Footer */}
           <div className="sidebar-tools">
             {article.isLegacySingleFile && (
-              <div className="sidebar-warning-box">
-                <div>
-                  当前为根目录单文件（{article.folderName}），升级后可使用完整六阶段流程。
+              <div className="sidebar-stage-container">
+                <div className="sidebar-stage-scroll">
+                  <div className="sidebar-warning-box">
+                    <div>
+                      当前为根目录单文件（{article.folderName}），升级后可使用完整六阶段流程。
+                    </div>
+                  </div>
                 </div>
-                <button
-                  type="button"
-                  className="btn btn-info btn-sm"
-                  style={{ width: '100%' }}
-                  disabled={busy}
-                  onClick={() => void onUpgradeLegacy(article.id)}
-                >
-                  一键升级为多阶段目录
-                </button>
+                <div className="sidebar-footer-actions">
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    style={{ width: '100%' }}
+                    disabled={busy}
+                    onClick={() => void onUpgradeLegacy(article.id)}
+                  >
+                    一键升级为多阶段目录
+                  </button>
+                </div>
               </div>
             )}
 
             {stage === '01' && !article.isLegacySingleFile && (
-              <div className="sidebar-panel-stack">
-                <div className="stage-helper-group">
-                  <button
-                    type="button"
-                    className={`btn btn-sm ${hasStage1Artifacts ? '' : 'btn-primary'}`}
-                    style={{ width: '100%' }}
-                    disabled={busy || Boolean(runningJob)}
-                    onClick={async () => {
-                      await flushAllDirty();
-                      await onRunAi({
-                        articleId: article.id,
-                        action: 'topic_feedback',
-                        model: defaultModel,
-                      });
-                    }}
-                    title="基于当前标题与核心观点生成完整只读选题反馈，不改动原稿"
-                  >
-                    {stage1RunningAction ? (
-                      <>
-                        <span className="spinner" />
-                        <span>生成选题反馈中…</span>
-                      </>
-                    ) : hasStage1Artifacts ? (
-                      '再次生成选题反馈'
-                    ) : (
-                      '生成选题反馈'
-                    )}
-                  </button>
-                  <button
-                    type="button"
-                    className={`btn btn-sm ${hasStage1Artifacts ? 'btn-primary' : ''}`}
-                    style={{ width: '100%' }}
-                    onClick={() => void handleSwitchStage('02')}
-                  >
-                    去写 02 初稿 →
-                  </button>
-                </div>
-
-                {stage1Artifacts.length > 0 ? (
-                  <>
-                    <div className="sidebar-divider" />
+              <div className="sidebar-stage-container">
+                <div className="sidebar-stage-scroll">
+                  {stage1Artifacts.length > 0 ? (
                     <div className="field-group">
                       <div className="sidebar-section-title">
                         AI 产物历史 ({stage1Artifacts.length})
@@ -846,57 +817,126 @@ export const WorkbenchView: React.FC<WorkbenchViewProps> = ({
                         })}
                       </div>
                     </div>
-                  </>
-                ) : (
-                  <div style={{ fontSize: 11.5, color: 'var(--text-tertiary)', lineHeight: 1.55 }}>
-                    每次生成都会在右侧呈现只读 Markdown，多轮结果自动保留。
-                  </div>
-                )}
-
-                {lastFallbackPrompt && (
-                  <div className="sidebar-fallback-box">
-                    <div style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>
-                      可通过对话执行或复制 Prompt：
+                  ) : (
+                    <div className="sidebar-status-card">
+                      <div className="sidebar-status-row">
+                        <span>当前状态</span>
+                        <strong>构思选题</strong>
+                      </div>
+                      <div className="sidebar-status-note">
+                        写下标题与核心观点后，点击下方按钮生成完整选题反馈，右栏将实时呈现多轮对比结果。
+                      </div>
                     </div>
-                    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                      {canSendMessage && (
+                  )}
+
+                  {lastFallbackPrompt && (
+                    <div className="sidebar-fallback-box">
+                      <div style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>
+                        可通过对话执行或复制 Prompt：
+                      </div>
+                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                        {canSendMessage && (
+                          <button
+                            type="button"
+                            className="btn btn-info btn-sm"
+                            onClick={() => onSendChatPrompt(lastFallbackPrompt)}
+                          >
+                            发送到对话
+                          </button>
+                        )}
                         <button
                           type="button"
-                          className="btn btn-info btn-sm"
-                          onClick={() => onSendChatPrompt(lastFallbackPrompt)}
+                          className="btn btn-sm"
+                          onClick={() => onCopyText(lastFallbackPrompt, 'Stage 01 Prompt')}
                         >
-                          发送到对话
+                          复制 Prompt
                         </button>
-                      )}
-                      <button
-                        type="button"
-                        className="btn btn-sm"
-                        onClick={() => onCopyText(lastFallbackPrompt, 'Stage 01 Prompt')}
-                      >
-                        复制 Prompt
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn-ghost btn-sm"
-                        onClick={onClearFallbackPrompt}
-                      >
-                        关闭
-                      </button>
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-sm"
+                          onClick={onClearFallbackPrompt}
+                        >
+                          关闭
+                        </button>
+                      </div>
                     </div>
-                  </div>
-                )}
+                  )}
+                </div>
+
+                <div className="sidebar-footer-actions">
+                  <button
+                    type="button"
+                    className={`btn btn-sm ${hasStage1Artifacts ? '' : 'btn-primary'}`}
+                    style={{ width: '100%' }}
+                    disabled={busy || Boolean(runningJob)}
+                    onClick={async () => {
+                      await flushAllDirty();
+                      await onRunAi({
+                        articleId: article.id,
+                        action: 'topic_feedback',
+                        model: defaultModel,
+                      });
+                    }}
+                    title="基于当前标题与核心观点生成完整只读选题反馈，不改动原稿"
+                  >
+                    {stage1RunningAction ? (
+                      <>
+                        <span className="spinner" />
+                        <span>生成选题反馈中…</span>
+                      </>
+                    ) : hasStage1Artifacts ? (
+                      '再次生成选题反馈'
+                    ) : (
+                      '生成选题反馈'
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    className={`btn btn-sm ${hasStage1Artifacts ? 'btn-primary' : ''}`}
+                    style={{ width: '100%' }}
+                    onClick={() => void handleSwitchStage('02')}
+                  >
+                    去写 02 初稿 →
+                  </button>
+                </div>
               </div>
             )}
 
             {stage === '02' && !article.isLegacySingleFile && (
-              <button
-                type="button"
-                className="btn btn-primary btn-sm"
-                style={{ width: '100%' }}
-                onClick={() => void handleSwitchStage('03')}
-              >
-                进入 03 审核 →
-              </button>
+              <div className="sidebar-stage-container">
+                <div className="sidebar-stage-scroll">
+                  <div className="sidebar-status-card">
+                    <div className="sidebar-status-row">
+                      <span>当前字数</span>
+                      <strong>{draftStats.total.toLocaleString()} 字</strong>
+                    </div>
+                    <div className="sidebar-status-row">
+                      <span>预计阅读</span>
+                      <span>
+                        {draftStats.readingMinutes > 0 ? `${draftStats.readingMinutes} 分钟` : '—'}
+                      </span>
+                    </div>
+                    <div className="sidebar-status-row">
+                      <span>写稿模式</span>
+                      <span>人类原创保护</span>
+                    </div>
+                    <div className="sidebar-status-note">
+                      初稿受防覆写保护。需要对照选题结论时，可点击右上角「选题参考」展开右栏。
+                    </div>
+                  </div>
+                </div>
+
+                <div className="sidebar-footer-actions">
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    style={{ width: '100%' }}
+                    onClick={() => void handleSwitchStage('03')}
+                  >
+                    进入 03 审核 →
+                  </button>
+                </div>
+              </div>
             )}
 
             {isStage3Preview && (
@@ -922,148 +962,149 @@ export const WorkbenchView: React.FC<WorkbenchViewProps> = ({
             )}
 
             {stage === '04' && !article.isLegacySingleFile && (
-              <div className="sidebar-panel-stack">
-                <div className="sidebar-section-title">04 定稿操作</div>
-                {(hasPolishedContent || stage3Local.versions.length > 0) && (
-                  <button
-                    type="button"
-                    className="btn btn-sm"
-                    style={{ width: '100%' }}
-                    disabled={busy}
-                    onClick={() =>
-                      void onPromoteToFinal(
-                        article.id,
-                        activeStage3Version > 0
-                          ? activeStage3Version
-                          : stage3Local.versions[stage3Local.versions.length - 1]?.version ?? 1,
-                      )
-                    }
-                  >
-                    从 03 审核导入定稿
-                  </button>
-                )}
-                {!hasFinalContent && hasDraftContent && (
-                  <button
-                    type="button"
-                    className="btn btn-sm"
-                    style={{ width: '100%' }}
-                    disabled={busy}
-                    onClick={() => void onPromoteToFinal(article.id, 0)}
-                  >
-                    从 02 初稿导入定稿
-                  </button>
-                )}
-                <button
-                  type="button"
-                  className="btn btn-primary btn-sm"
-                  style={{ width: '100%' }}
-                  onClick={() => void handleSwitchStage('05')}
-                >
-                  进入 05 衍生 →
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-sm"
-                  style={{ width: '100%' }}
-                  onClick={() => void handleSwitchStage('06')}
-                >
-                  进入 06 发布 →
-                </button>
-
-                <div className="sidebar-divider" />
-
-                <div className="stage-helper-group">
-                  <div className="sidebar-section-title">发稿前自检</div>
-                  <button
-                    type="button"
-                    className="btn btn-sm"
-                    style={{ width: '100%' }}
-                    disabled={!speechAvailable || !hasFinalContent}
-                    onClick={handleToggleReadAloud}
-                    title={
-                      speechAvailable
-                        ? '使用浏览器语音朗读定稿，用耳朵发现卡顿句子'
-                        : '当前运行环境不支持语音朗读'
-                    }
-                  >
-                    {isSpeaking ? '停止朗读' : '朗读检查（Read Aloud）'}
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-sm"
-                    style={{ width: '100%' }}
-                    disabled={!hasFinalContent || busy || Boolean(runningJob)}
-                    onClick={async () => {
-                      await flushAllDirty();
-                      await onRunAi({
-                        articleId: article.id,
-                        action: 'final_slop_check',
-                        model: defaultModel,
-                      });
-                    }}
-                    title="AI 只出体检结论，不改写定稿"
-                  >
-                    {runningJob?.action === 'final_slop_check' ? (
-                      <>
-                        <span className="spinner" />
-                        <span>自检中…</span>
-                      </>
-                    ) : (
-                      '人味 / AI 味自检'
-                    )}
-                  </button>
-                </div>
-
-                {fileContent('04-audit.md').trim() && (
-                  <div className="stage4-audit-box">
-                    <div className="stage4-audit-header">
-                      <span>自检结论</span>
-                      <button
-                        type="button"
-                        className="stage3-clear-all-btn"
-                        onClick={() => void onSaveStage(article.id, '04-audit.md', '')}
-                      >
-                        清空
-                      </button>
-                    </div>
-                    <div className="stage4-audit-content">
-                      {fileContent('04-audit.md').trim()}
-                    </div>
-                  </div>
-                )}
-
-                {lastFallbackPrompt && (
-                  <div className="sidebar-fallback-box">
-                    <div style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>
-                      可通过对话执行或复制自检 Prompt：
-                    </div>
-                    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                      {canSendMessage && (
-                        <button
-                          type="button"
-                          className="btn btn-info btn-sm"
-                          onClick={() => onSendChatPrompt(lastFallbackPrompt)}
-                        >
-                          发送到对话
-                        </button>
-                      )}
+              <div className="sidebar-stage-container">
+                <div className="sidebar-stage-scroll">
+                  <div className="stage-helper-group">
+                    <div className="sidebar-section-title">04 定稿来源与自检</div>
+                    {(hasPolishedContent || stage3Local.versions.length > 0) && (
                       <button
                         type="button"
                         className="btn btn-sm"
-                        onClick={() => onCopyText(lastFallbackPrompt, 'Stage 04 自检 Prompt')}
+                        style={{ width: '100%' }}
+                        disabled={busy}
+                        onClick={() =>
+                          void onPromoteToFinal(
+                            article.id,
+                            activeStage3Version > 0
+                              ? activeStage3Version
+                              : stage3Local.versions[stage3Local.versions.length - 1]?.version ?? 1,
+                          )
+                        }
                       >
-                        复制 Prompt
+                        从 03 审核导入定稿
                       </button>
+                    )}
+                    {!hasFinalContent && hasDraftContent && (
                       <button
                         type="button"
-                        className="btn btn-ghost btn-sm"
-                        onClick={onClearFallbackPrompt}
+                        className="btn btn-sm"
+                        style={{ width: '100%' }}
+                        disabled={busy}
+                        onClick={() => void onPromoteToFinal(article.id, 0)}
                       >
-                        关闭
+                        从 02 初稿导入定稿
                       </button>
-                    </div>
+                    )}
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      style={{ width: '100%' }}
+                      disabled={!speechAvailable || !hasFinalContent}
+                      onClick={handleToggleReadAloud}
+                      title={
+                        speechAvailable
+                          ? '使用浏览器语音朗读定稿，用耳朵发现卡顿句子'
+                          : '当前运行环境不支持语音朗读'
+                      }
+                    >
+                      {isSpeaking ? '停止朗读' : '朗读检查（Read Aloud）'}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      style={{ width: '100%' }}
+                      disabled={!hasFinalContent || busy || Boolean(runningJob)}
+                      onClick={async () => {
+                        await flushAllDirty();
+                        await onRunAi({
+                          articleId: article.id,
+                          action: 'final_slop_check',
+                          model: defaultModel,
+                        });
+                      }}
+                      title="AI 只出体检结论，不改写定稿"
+                    >
+                      {runningJob?.action === 'final_slop_check' ? (
+                        <>
+                          <span className="spinner" />
+                          <span>自检中…</span>
+                        </>
+                      ) : (
+                        '人味 / AI 味自检'
+                      )}
+                    </button>
                   </div>
-                )}
+
+                  {fileContent('04-audit.md').trim() && (
+                    <div className="stage4-audit-box">
+                      <div className="stage4-audit-header">
+                        <span>自检结论</span>
+                        <button
+                          type="button"
+                          className="stage3-clear-all-btn"
+                          onClick={() => void onSaveStage(article.id, '04-audit.md', '')}
+                        >
+                          清空
+                        </button>
+                      </div>
+                      <div className="stage4-audit-content">
+                        {fileContent('04-audit.md').trim()}
+                      </div>
+                    </div>
+                  )}
+
+                  {lastFallbackPrompt && (
+                    <div className="sidebar-fallback-box">
+                      <div style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>
+                        可通过对话执行或复制自检 Prompt：
+                      </div>
+                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                        {canSendMessage && (
+                          <button
+                            type="button"
+                            className="btn btn-info btn-sm"
+                            onClick={() => onSendChatPrompt(lastFallbackPrompt)}
+                          >
+                            发送到对话
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          className="btn btn-sm"
+                          onClick={() => onCopyText(lastFallbackPrompt, 'Stage 04 自检 Prompt')}
+                        >
+                          复制 Prompt
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-sm"
+                          onClick={onClearFallbackPrompt}
+                        >
+                          关闭
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                <div className="sidebar-footer-actions">
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    style={{ width: '100%' }}
+                    onClick={() => void handleSwitchStage('05')}
+                  >
+                    进入 05 衍生 →
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    style={{ width: '100%' }}
+                    onClick={() => void handleSwitchStage('06')}
+                  >
+                    进入 06 发布 →
+                  </button>
+                </div>
               </div>
             )}
 
