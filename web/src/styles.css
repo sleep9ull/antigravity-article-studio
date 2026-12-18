@@ -887,30 +887,13 @@ textarea {
   flex-wrap: wrap;
 }
 
-.filter-pills {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-wrap: wrap;
-}
-
-.filter-pill {
+.articles-bar-title {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 5px 11px;
-  border-radius: 999px;
-  border: 1px solid var(--border-primary);
-  background: var(--bg-primary);
-  font-size: 12.5px;
-  cursor: pointer;
-}
-
-.filter-pill.active {
-  background: var(--accent-soft);
-  border-color: var(--accent);
-  color: var(--text-primary);
+  font-size: 13px;
   font-weight: 600;
+  color: var(--text-primary);
 }
 
 .pill-count {

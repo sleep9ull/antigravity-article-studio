@@ -5,7 +5,6 @@ import type {
   DailyActivity,
   ObsidianVaultCandidate,
   OverviewSortKey,
-  OverviewStageFilter,
   OverviewStats,
 } from '../types';
 
@@ -89,34 +88,6 @@ const PIPELINE_STAGES: Array<{
   },
 ];
 
-function matchesStageFilter(article: ArticleSummary, filter: OverviewStageFilter): boolean {
-  if (filter === 'all') return true;
-  if (filter === 'published') return article.status === 'published';
-  if (filter === 'outputs') return article.stages.outputsCount > 0;
-  if (filter === 'derivatives') return article.stages.derivativesCount > 0;
-  if (filter === 'final') return article.stages.final && article.status !== 'published';
-  if (filter === 'polished') {
-    return article.stages.polished && !article.stages.final && article.status !== 'published';
-  }
-  if (filter === 'draft') {
-    return (
-      article.stages.draft &&
-      !article.stages.polished &&
-      !article.stages.final &&
-      article.status !== 'published'
-    );
-  }
-  if (filter === 'topic') {
-    return (
-      !article.stages.draft &&
-      !article.stages.polished &&
-      !article.stages.final &&
-      article.status !== 'published'
-    );
-  }
-  return true;
-}
-
 function formatDateShort(iso: string): string {
   if (!iso) return '—';
   const d = new Date(iso);
@@ -184,7 +155,6 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
   onOpenNewArticle,
 }) => {
   const [manualPath, setManualPath] = useState(workspaceDir || '');
-  const [stageFilter, setStageFilter] = useState<OverviewStageFilter>('all');
   const [query, setQuery] = useState('');
   const [sortKey, setSortKey] = useState<OverviewSortKey>('updated');
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
@@ -306,7 +276,6 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
   const filteredArticles = useMemo(() => {
     const q = query.trim().toLowerCase();
     const list = articles.filter((a) => {
-      if (!matchesStageFilter(a, stageFilter)) return false;
       if (!q) return true;
       return (
         a.title.toLowerCase().includes(q) ||
@@ -323,7 +292,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
       return Date.parse(b.updatedAt) - Date.parse(a.updatedAt);
     });
     return list;
-  }, [articles, stageFilter, query, sortKey]);
+  }, [articles, query, sortKey]);
 
   if (!workspaceDir || !workspaceExists) {
     return (
@@ -610,31 +579,11 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
           )}
         </section>
 
-        {/* Filter & Search Bar */}
+        {/* Search & Sort Bar */}
         <section className="filter-bar">
-          <div className="filter-pills">
-            {(
-              [
-                ['all', '全部', stats.totalArticles],
-                ['topic', '01 选题', stats.stageCounts.topic],
-                ['draft', '02 初稿', stats.stageCounts.draft],
-                ['polished', '03 审核', stats.stageCounts.polished],
-                ['final', '04 定稿', stats.stageCounts.final],
-                ['derivatives', '05 衍生', stats.stageCounts.derivatives],
-                ['outputs', '06 发布', stats.stageCounts.outputs],
-                ['published', '已发布', stats.stageCounts.published],
-              ] as Array<[OverviewStageFilter, string, number]>
-            ).map(([key, label, count]) => (
-              <button
-                key={key}
-                type="button"
-                className={`filter-pill ${stageFilter === key ? 'active' : ''}`}
-                onClick={() => setStageFilter(key)}
-              >
-                <span>{label}</span>
-                <span className="pill-count">{count}</span>
-              </button>
-            ))}
+          <div className="articles-bar-title">
+            <span>全部文章</span>
+            <span className="pill-count">{stats.totalArticles}</span>
           </div>
 
           <div className="search-controls">
@@ -667,7 +616,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             <div style={{ color: 'var(--text-secondary)', fontSize: 13 }}>
               {articles.length === 0
                 ? '点击右上角「新建」，开始你的第一篇文章。'
-                : '试试清空搜索关键词或切换到「全部」标签。'}
+                : '试试清空或调整搜索关键词。'}
             </div>
             {articles.length === 0 && (
               <button type="button" className="btn btn-primary" onClick={onOpenNewArticle}>
