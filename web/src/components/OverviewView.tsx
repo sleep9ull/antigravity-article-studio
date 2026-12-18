@@ -629,6 +629,9 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                   </div>
 
                   <div className="article-stage-group">
+                    <span className="article-stage-label">
+                      {STATUS_LABELS[art.status] ?? art.status}
+                    </span>
                     <div className="stage-dots" title="点击对应阶段直接打开">
                       <button
                         type="button"
@@ -678,9 +681,6 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                       >
                         06{art.stages.outputsCount > 0 ? `(${art.stages.outputsCount})` : ''}
                       </button>
-                    </div>
-                    <div className="article-stage-label">
-                      {STATUS_LABELS[art.status] ?? art.status}
                     </div>
                   </div>
 
