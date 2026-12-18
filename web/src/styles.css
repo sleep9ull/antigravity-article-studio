@@ -690,6 +690,11 @@ textarea {
   gap: 2px;
 }
 
+.action-more-trigger {
+  padding: 4px 6px;
+  color: var(--text-secondary);
+}
+
 .action-menu-item {
   width: 100%;
   border: none;
@@ -702,10 +707,40 @@ textarea {
   border-radius: 6px;
   cursor: pointer;
   white-space: nowrap;
+  display: flex;
+  align-items: center;
+  gap: 7px;
 }
 
 .action-menu-item:hover {
   background: var(--bg-secondary);
+}
+
+.action-menu-item.danger {
+  color: var(--text-danger);
+}
+
+.action-menu-item.danger:hover {
+  background: var(--bg-danger);
+}
+
+.action-menu-confirm {
+  padding: 6px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.action-menu-confirm-text {
+  font-size: 12px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.action-menu-confirm-actions {
+  display: flex;
+  gap: 6px;
+  justify-content: flex-end;
 }
 
 /* Workbench */

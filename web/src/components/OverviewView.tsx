@@ -130,19 +130,24 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
   const [query, setQuery] = useState('');
   const [sortKey, setSortKey] = useState<OverviewSortKey>('updated');
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
-  const [openMenuArticleId, setOpenMenuArticleId] = useState<string | null>(null);
+  const [activeMenu, setActiveMenu] = useState<{
+    articleId: string;
+    kind: 'open' | 'more';
+  } | null>(null);
 
   useEffect(() => {
-    if (!openMenuArticleId) return;
+    if (!activeMenu) return;
     const handlePointerDown = (event: MouseEvent) => {
       const target = event.target as HTMLElement | null;
-      if (!target?.closest('[data-open-menu-wrap="true"]')) {
-        setOpenMenuArticleId(null);
+      if (!target?.closest('[data-action-menu-wrap="true"]')) {
+        setActiveMenu(null);
+        setConfirmDeleteId(null);
       }
     };
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
-        setOpenMenuArticleId(null);
+        setActiveMenu(null);
+        setConfirmDeleteId(null);
       }
     };
     document.addEventListener('mousedown', handlePointerDown);
@@ -151,7 +156,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
       document.removeEventListener('mousedown', handlePointerDown);
       document.removeEventListener('keydown', handleKeyDown);
     };
-  }, [openMenuArticleId]);
+  }, [activeMenu]);
 
   const runningArticleIds = useMemo(() => {
     const set = new Set<string>();
@@ -434,14 +439,18 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             {filteredArticles.map((art) => {
               const isAiRunning = runningArticleIds.has(art.id);
               const isConfirmingDelete = confirmDeleteId === art.id;
-              const isMenuOpen = openMenuArticleId === art.id;
+              const isOpenMenuOpen =
+                activeMenu?.articleId === art.id && activeMenu.kind === 'open';
+              const isMoreMenuOpen =
+                activeMenu?.articleId === art.id && activeMenu.kind === 'more';
+              const hasRowMenuOpen = isOpenMenuOpen || isMoreMenuOpen;
               const targetFilePath = preferredOpenPath(art);
               const copyTargetPath =
                 art.isLegacySingleFile && art.legacyFilePath
                   ? art.legacyFilePath
                   : art.folderPath;
               return (
-                <div key={art.id} className={`article-row ${isMenuOpen ? 'menu-open' : ''}`}>
+                <div key={art.id} className={`article-row ${hasRowMenuOpen ? 'menu-open' : ''}`}>
                   <div
                     className="article-main"
                     onClick={() =>
@@ -543,15 +552,20 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                   </div>
 
                   <div className="article-actions">
-                    <div className="action-menu-wrap" data-open-menu-wrap="true">
+                    <div className="action-menu-wrap" data-action-menu-wrap="true">
                       <button
                         type="button"
                         className="btn btn-sm action-menu-trigger"
                         aria-haspopup="menu"
-                        aria-expanded={isMenuOpen}
+                        aria-expanded={isOpenMenuOpen}
                         onClick={(e) => {
                           e.stopPropagation();
-                          setOpenMenuArticleId((cur) => (cur === art.id ? null : art.id));
+                          setConfirmDeleteId(null);
+                          setActiveMenu((cur) =>
+                            cur?.articleId === art.id && cur.kind === 'open'
+                              ? null
+                              : { articleId: art.id, kind: 'open' },
+                          );
                         }}
                       >
                         打开
@@ -571,7 +585,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                           </svg>
                         </span>
                       </button>
-                      {isMenuOpen && (
+                      {isOpenMenuOpen && (
                         <div className="action-menu-popover" role="menu">
                           <button
                             type="button"
@@ -579,7 +593,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                             role="menuitem"
                             onClick={(e) => {
                               e.stopPropagation();
-                              setOpenMenuArticleId(null);
+                              setActiveMenu(null);
                               void onRevealInFinder(targetFilePath);
                             }}
                           >
@@ -591,7 +605,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                             role="menuitem"
                             onClick={(e) => {
                               e.stopPropagation();
-                              setOpenMenuArticleId(null);
+                              setActiveMenu(null);
                               void onOpenInObsidian(targetFilePath);
                             }}
                           >
@@ -603,7 +617,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                             role="menuitem"
                             onClick={(e) => {
                               e.stopPropagation();
-                              setOpenMenuArticleId(null);
+                              setActiveMenu(null);
                               void onCopyPath(copyTargetPath);
                             }}
                           >
@@ -623,37 +637,98 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                         升级
                       </button>
                     )}
-                    {isConfirmingDelete ? (
-                      <>
-                        <button
-                          type="button"
-                          className="btn btn-danger btn-sm"
-                          disabled={busy}
-                          onClick={async () => {
-                            setConfirmDeleteId(null);
-                            await onDeleteArticle(art.id);
-                          }}
-                        >
-                          确认移入回收站
-                        </button>
-                        <button
-                          type="button"
-                          className="btn btn-sm"
-                          onClick={() => setConfirmDeleteId(null)}
-                        >
-                          取消
-                        </button>
-                      </>
-                    ) : (
+                    <div className="action-menu-wrap" data-action-menu-wrap="true">
                       <button
                         type="button"
-                        className="btn btn-ghost btn-sm"
-                        onClick={() => setConfirmDeleteId(art.id)}
-                        title="移入 .trash 回收站"
+                        className="btn btn-ghost btn-sm action-more-trigger"
+                        aria-haspopup="menu"
+                        aria-expanded={isMoreMenuOpen}
+                        aria-label="更多"
+                        title="更多操作"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setConfirmDeleteId(null);
+                          setActiveMenu((cur) =>
+                            cur?.articleId === art.id && cur.kind === 'more'
+                              ? null
+                              : { articleId: art.id, kind: 'more' },
+                          );
+                        }}
                       >
-                        移除
+                        <svg
+                          width="15"
+                          height="15"
+                          viewBox="0 0 24 24"
+                          fill="currentColor"
+                          aria-hidden="true"
+                        >
+                          <circle cx="5" cy="12" r="1.7" />
+                          <circle cx="12" cy="12" r="1.7" />
+                          <circle cx="19" cy="12" r="1.7" />
+                        </svg>
                       </button>
-                    )}
+                      {isMoreMenuOpen && (
+                        <div className="action-menu-popover" role="menu">
+                          {isConfirmingDelete ? (
+                            <div className="action-menu-confirm" onClick={(e) => e.stopPropagation()}>
+                              <div className="action-menu-confirm-text">
+                                确认移入 .trash 回收站？
+                              </div>
+                              <div className="action-menu-confirm-actions">
+                                <button
+                                  type="button"
+                                  className="btn btn-sm"
+                                  onClick={() => setConfirmDeleteId(null)}
+                                >
+                                  取消
+                                </button>
+                                <button
+                                  type="button"
+                                  className="btn btn-danger btn-sm"
+                                  disabled={busy}
+                                  onClick={async () => {
+                                    setConfirmDeleteId(null);
+                                    setActiveMenu(null);
+                                    await onDeleteArticle(art.id);
+                                  }}
+                                >
+                                  确认移入
+                                </button>
+                              </div>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              className="action-menu-item danger"
+                              role="menuitem"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setConfirmDeleteId(art.id);
+                              }}
+                            >
+                              <svg
+                                width="14"
+                                height="14"
+                                viewBox="0 0 24 24"
+                                fill="none"
+                                stroke="currentColor"
+                                strokeWidth="1.9"
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                                aria-hidden="true"
+                              >
+                                <path d="M3 6h18" />
+                                <path d="M8 6V4h8v2" />
+                                <path d="M19 6l-1 14H6L5 6" />
+                                <path d="M10 11v6" />
+                                <path d="M14 11v6" />
+                              </svg>
+                              <span>移入回收站</span>
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </div>
                   </div>
                 </div>
               );
