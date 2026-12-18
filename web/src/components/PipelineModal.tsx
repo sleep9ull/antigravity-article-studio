@@ -80,19 +80,16 @@ export const PipelineModal: React.FC<PipelineModalProps> = ({ open, onClose }) =
         onClick={(e) => e.stopPropagation()}
       >
         <div className="modal-header">
-          <div className="pipeline-modal-heading">
-            <h3 id="pipeline-modal-title" className="modal-title">
-              写作流水线
-            </h3>
-            <span className="pipeline-tagline">人定观点与终稿 · AI 诊断重组与分发</span>
-          </div>
+          <h3 id="pipeline-modal-title" className="modal-title">
+            写作流水线
+          </h3>
           <button type="button" className="btn btn-ghost btn-sm" onClick={onClose}>
             关闭
           </button>
         </div>
 
-        <div className="pipeline-modal-chain">
-          01 选题 → 02 初稿 → 03 审核 → 04 定稿 → 05 衍生 → 06 发布
+        <div className="pipeline-principle">
+          核心原则：人类守住观点、真实经历与终稿质感；Agent 负责前期逼问调研、中期对抗式挑刺与反平滑重组、后期多平台适配。
         </div>
 
         <div className="pipeline-flow">
@@ -101,15 +98,11 @@ export const PipelineModal: React.FC<PipelineModalProps> = ({ open, onClose }) =
               <div className="pipeline-node-head">
                 <span className="pipeline-num">{item.num}</span>
                 <span className="pipeline-node-title">{item.title}</span>
+                <span className={`pipeline-role ${item.roleType}`}>{item.role}</span>
               </div>
-              <span className={`pipeline-role ${item.roleType}`}>{item.role}</span>
               <div className="pipeline-node-desc">{item.desc}</div>
             </div>
           ))}
-        </div>
-
-        <div className="pipeline-principle">
-          核心原则：人类守住观点、真实经历与终稿质感；Agent 负责前期逼问调研、中期对抗式挑刺与反平滑重组、后期多平台适配。
         </div>
       </div>
     </div>

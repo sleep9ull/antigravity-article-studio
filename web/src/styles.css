@@ -716,56 +716,41 @@ textarea {
 
 /* Methodology Pipeline Modal */
 .pipeline-modal-card {
-  max-width: 760px;
+  max-width: 620px;
 }
 
-.pipeline-modal-heading {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-
-.pipeline-modal-chain {
+.pipeline-principle {
   font-size: 12px;
-  color: var(--text-tertiary);
-  padding: 6px 10px;
-  border-radius: 7px;
+  line-height: 1.55;
+  color: var(--text-secondary);
+  padding: 8px 12px;
+  border-radius: 0 7px 7px 0;
   background: var(--bg-secondary);
-  border: 1px solid var(--border-secondary);
-}
-
-.pipeline-tagline {
-  font-size: 11.5px;
-  color: var(--accent-text);
-  background: var(--accent-soft);
-  padding: 2px 8px;
-  border-radius: 999px;
-  font-weight: 500;
-  white-space: nowrap;
+  border-left: 3px solid var(--accent);
 }
 
 .pipeline-flow {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 
 .pipeline-node {
   position: relative;
-  padding: 10px 11px;
+  padding: 10px 12px;
   border-radius: 8px;
   border: 1px solid var(--border-primary);
   background: var(--bg-primary);
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 4px;
 }
 
 .pipeline-node-head {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
+  flex-wrap: wrap;
 }
 
 .pipeline-num {
@@ -786,7 +771,7 @@ textarea {
 
 .pipeline-role {
   display: inline-flex;
-  align-self: flex-start;
+  align-items: center;
   padding: 1px 6px;
   border-radius: 4px;
   font-size: 10.5px;
@@ -805,19 +790,9 @@ textarea {
 }
 
 .pipeline-node-desc {
-  font-size: 11.5px;
-  line-height: 1.5;
-  color: var(--text-secondary);
-}
-
-.pipeline-principle {
   font-size: 12px;
   line-height: 1.5;
   color: var(--text-secondary);
-  padding: 8px 12px;
-  border-radius: 7px;
-  background: var(--bg-secondary);
-  border-left: 2.5px solid var(--accent);
 }
 
 /* Filter & Toolbar */
@@ -2468,18 +2443,6 @@ mark.as-anno-mark.pending {
   .momentum-summary {
     border-right: none;
     border-bottom: 1px solid var(--border-secondary);
-  }
-}
-
-@media (max-width: 640px) {
-  .pipeline-flow {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-@media (max-width: 440px) {
-  .pipeline-flow {
-    grid-template-columns: 1fr;
   }
 }
 
