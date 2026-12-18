@@ -32,6 +32,7 @@ import type {
   OverviewStats,
   PlatformId,
   Stage3Annotation,
+  Stage3AnnotationCategory,
   Stage3State,
   Stage3VersionMeta,
   StageFilePayload,
@@ -53,6 +54,7 @@ const STAGE_LABELS: Record<string, string> = {
   '03-review.md': '03 AI 审阅意见',
   '03-polished.md': '03 AI 审核稿',
   '04-final.md': '04 定稿',
+  '04-audit.md': '04 发稿前自检',
   '06-x.md': '06 X',
   '06-wechat.md': '06 公众号',
   '06-xiaohongshu.md': '06 小红书',
@@ -74,7 +76,7 @@ const ORDERED_PLATFORM_FILES = [
 ] as const;
 
 const SAFE_ID_RE = /^(?:legacy:)?[^\0/\\]+$/;
-const DERIVATIVE_FILE_RE = /^(?:05-[A-Za-z0-9._-]+|04-(?!final\.md$)[A-Za-z0-9._-]+)\.md$/;
+const DERIVATIVE_FILE_RE = /^(?:05-[A-Za-z0-9._-]+|04-(?!final\.md$|audit\.md$)[A-Za-z0-9._-]+)\.md$/;
 const STAGE3_VERSION_FILE_RE = /^03-polished-v(\d+)\.md$/;
 const STAGE3_META_FILENAME = '.stage3-meta.json';
 
@@ -93,6 +95,7 @@ export function isValidStageFileName(file: string): boolean {
     file === '03-review.md' ||
     file === '03-polished.md' ||
     file === '04-final.md' ||
+    file === '04-audit.md' ||
     (ORDERED_PLATFORM_FILES as readonly string[]).includes(file) ||
     STAGE3_VERSION_FILE_RE.test(file)
   ) {
@@ -778,6 +781,15 @@ function readRawStage3Meta(folderPath: string): {
         const parsedArr: Stage3Annotation[] = [];
         for (const a of arr) {
           if (!isPlainRecord(a) || typeof a.id !== 'string' || typeof a.quote !== 'string') continue;
+          const author = a.author === 'ai' ? 'ai' : a.author === 'human' ? 'human' : undefined;
+          const validCat =
+            a.category === 'fluff' ||
+            a.category === 'structure' ||
+            a.category === 'logic' ||
+            a.category === 'specificity' ||
+            a.category === 'slop'
+              ? a.category
+              : undefined;
           parsedArr.push({
             id: a.id,
             version: typeof a.version === 'number' ? a.version : Number(k) || 1,
@@ -786,6 +798,8 @@ function readRawStage3Meta(folderPath: string): {
             suffix: typeof a.suffix === 'string' ? a.suffix : '',
             blockIndex: typeof a.blockIndex === 'number' ? a.blockIndex : 0,
             comment: typeof a.comment === 'string' ? a.comment : '',
+            ...(author ? { author } : {}),
+            ...(validCat ? { category: validCat } : {}),
             createdAt: typeof a.createdAt === 'string' ? a.createdAt : '',
             updatedAt: typeof a.updatedAt === 'string' ? a.updatedAt : '',
           });
@@ -966,6 +980,7 @@ export function getArticleDetail(
     '03-polished.md',
     ...versionFiles,
     '04-final.md',
+    '04-audit.md',
     ...folderRes.summary.derivativeFiles,
     ...ORDERED_PLATFORM_FILES,
   ];
@@ -1290,6 +1305,132 @@ export function saveStage3Feedback(
 
   writeRawStage3Meta(loc.folderPath, nextMeta);
   return getArticleDetail(workspaceDir, articleId);
+}
+
+export function resolveStage3SourceFile(folderPath: string, sourceVersion: number): string {
+  if (sourceVersion <= 0) return '02-draft.md';
+  const versionedFile = `03-polished-v${sourceVersion}.md`;
+  if (existsSync(join(folderPath, versionedFile))) {
+    return versionedFile;
+  }
+  if (sourceVersion === 1 && existsSync(join(folderPath, '03-polished.md'))) {
+    return '03-polished.md';
+  }
+  return '02-draft.md';
+}
+
+function projectMarkdownToPlain(markdown: string): string {
+  return parseFrontmatter(markdown)
+    .body.replace(/^```[^\n]*$/gm, '')
+    .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(/^\s{0,3}#{1,6}\s+/gm, '')
+    .replace(/^\s*>\s?/gm, '')
+    .replace(/^\s*(?:[-*+]|\d+\.)\s+/gm, '')
+    .replace(/\*\*([^*]+)\*\*/g, '$1')
+    .replace(/__([^_]+)__/g, '$1')
+    .replace(/`([^`]+)`/g, '$1');
+}
+
+function computeQuoteContext(
+  plainText: string,
+  quote: string,
+): { prefix: string; suffix: string } {
+  const idx = plainText.indexOf(quote);
+  if (idx < 0) return { prefix: '', suffix: '' };
+  return {
+    prefix: plainText.slice(Math.max(0, idx - 32), idx),
+    suffix: plainText.slice(idx + quote.length, idx + quote.length + 32),
+  };
+}
+
+export function writeStage3Diagnosis(
+  workspaceDir: string,
+  articleId: string,
+  input: {
+    version: number;
+    annotations: Array<{
+      quote: string;
+      comment: string;
+      category?: Stage3AnnotationCategory;
+    }>;
+    generalFeedback?: string;
+    replaceExisting?: boolean;
+  },
+): { detail: ArticleDetail; addedCount: number } {
+  const loc = resolveArticleLocation(workspaceDir, articleId);
+  if (loc.isLegacy) {
+    throw new Error('Upgrade the legacy .md article to a staged folder before writing Stage 03 diagnosis.');
+  }
+
+  const sourceFile = resolveStage3SourceFile(loc.folderPath, input.version);
+  const sourcePath = assertInsideWorkspace(workspaceDir, join(loc.folderPath, sourceFile));
+  const rawSource = existsSync(sourcePath) ? readFileSync(sourcePath, 'utf8') : '';
+  const plainSource = projectMarkdownToPlain(rawSource);
+
+  const nowIso = new Date().toISOString();
+  const validCategories = new Set<Stage3AnnotationCategory>([
+    'fluff',
+    'structure',
+    'logic',
+    'specificity',
+    'slop',
+  ]);
+
+  const aiAnnotations: Stage3Annotation[] = [];
+  input.annotations.forEach((item, idx) => {
+    const quote = item.quote.trim();
+    const comment = item.comment.trim();
+    if (!quote || !comment) return;
+    const ctx = computeQuoteContext(plainSource, quote);
+    const category =
+      item.category && validCategories.has(item.category) ? item.category : undefined;
+    aiAnnotations.push({
+      id: `ai_${Date.now()}_${idx}_${Math.random().toString(36).slice(2, 6)}`,
+      version: input.version,
+      quote,
+      prefix: ctx.prefix,
+      suffix: ctx.suffix,
+      blockIndex: 0,
+      comment,
+      author: 'ai',
+      ...(category ? { category } : {}),
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    });
+  });
+
+  const state = loadStage3State(loc.folderPath);
+  const rawMeta = readRawStage3Meta(loc.folderPath);
+  const key = String(input.version);
+  const existingForVersion = state.annotationsByVersion[key] ?? [];
+  const nextForVersion = input.replaceExisting
+    ? aiAnnotations
+    : [...existingForVersion.filter((a) => a.author !== 'ai'), ...aiAnnotations];
+
+  const nextGeneralFeedbackByVersion = { ...state.generalFeedbackByVersion };
+  const trimmedFeedback = input.generalFeedback?.trim();
+  if (
+    trimmedFeedback &&
+    (input.replaceExisting || !nextGeneralFeedbackByVersion[key]?.trim())
+  ) {
+    nextGeneralFeedbackByVersion[key] = trimmedFeedback;
+  }
+
+  writeRawStage3Meta(loc.folderPath, {
+    activeVersion: input.version,
+    versions: rawMeta.versions.length > 0 ? rawMeta.versions : state.versions,
+    annotationsByVersion: {
+      ...state.annotationsByVersion,
+      [key]: nextForVersion,
+    },
+    generalFeedbackByVersion: nextGeneralFeedbackByVersion,
+  });
+
+  return {
+    detail: getArticleDetail(workspaceDir, articleId),
+    addedCount: aiAnnotations.length,
+  };
 }
 
 export function prepareStage3Revision(

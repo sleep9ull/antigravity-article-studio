@@ -7,6 +7,7 @@ import type {
   ArticleMetadataPatch,
   PlatformId,
   Stage3Annotation,
+  Stage3RevisionMode,
   Stage3State,
   StageId,
 } from '../types';
@@ -46,11 +47,17 @@ interface WorkbenchViewProps {
       generalFeedback?: string;
     },
   ) => Promise<void>;
+  onRunStage3Diagnosis: (params: {
+    articleId: string;
+    sourceVersion: number;
+    model: AiModelAlias;
+  }) => Promise<void>;
   onRunStage3Revision: (params: {
     articleId: string;
     sourceVersion: number;
     generalFeedback: string;
     annotations: Stage3Annotation[];
+    mode?: Stage3RevisionMode;
     model: AiModelAlias;
   }) => Promise<void>;
   onPromoteToFinal: (articleId: string, sourceVersion: number) => Promise<void>;
@@ -98,6 +105,7 @@ export const WorkbenchView: React.FC<WorkbenchViewProps> = ({
   onBackOverview,
   onSaveStage,
   onSaveStage3State,
+  onRunStage3Diagnosis,
   onRunStage3Revision,
   onPromoteToFinal,
   onSyncMarkdownOutput,
@@ -116,7 +124,9 @@ export const WorkbenchView: React.FC<WorkbenchViewProps> = ({
   const derivativeFiles = useMemo(
     () =>
       files.filter(
-        (f) => f.file.startsWith('05-') || (f.file.startsWith('04-') && f.file !== '04-final.md'),
+        (f) =>
+          f.file.startsWith('05-') ||
+          (f.file.startsWith('04-') && f.file !== '04-final.md' && f.file !== '04-audit.md'),
       ),
     [files],
   );
@@ -128,6 +138,24 @@ export const WorkbenchView: React.FC<WorkbenchViewProps> = ({
   const [selectedDerivativeFile, setSelectedDerivativeFile] = useState<string>(
     derivativeFiles[0]?.file ?? '',
   );
+  const [isSpeaking, setIsSpeaking] = useState(false);
+  const speechAvailable =
+    typeof window !== 'undefined' && typeof window.speechSynthesis !== 'undefined';
+
+  useEffect(() => {
+    if (stage !== '04' && speechAvailable) {
+      window.speechSynthesis.cancel();
+      setIsSpeaking(false);
+    }
+  }, [stage, speechAvailable]);
+
+  useEffect(() => {
+    return () => {
+      if (speechAvailable) {
+        window.speechSynthesis.cancel();
+      }
+    };
+  }, [speechAvailable]);
 
   const [title, setTitle] = useState(article.title);
   const [draftsMap, setDraftsMap] = useState<Record<string, string>>({});
@@ -407,15 +435,53 @@ export const WorkbenchView: React.FC<WorkbenchViewProps> = ({
     setJumpRequestTick((t) => t + 1);
   };
 
-  const handleStartStage3Revision = async (model: AiModelAlias) => {
+  const handleRunStage3Diagnosis = async (model: AiModelAlias) => {
+    await flushAllDirty();
+    await onRunStage3Diagnosis({
+      articleId: article.id,
+      sourceVersion: activeStage3Version,
+      model,
+    });
+  };
+
+  const handleStartStage3Revision = async (
+    model: AiModelAlias,
+    mode: Stage3RevisionMode,
+  ) => {
     await flushAllDirty();
     await onRunStage3Revision({
       articleId: article.id,
       sourceVersion: activeStage3Version,
       generalFeedback: activeStage3GeneralFeedback,
       annotations: activeStage3Annotations,
+      mode,
       model,
     });
+  };
+
+  const handleToggleReadAloud = () => {
+    if (!speechAvailable) return;
+    if (isSpeaking) {
+      window.speechSynthesis.cancel();
+      setIsSpeaking(false);
+      return;
+    }
+    const raw = fileContent('04-final.md')
+      .replace(/^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/, '')
+      .replace(/```[\s\S]*?```/g, ' ')
+      .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
+      .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+      .replace(/[#>*_`~|-]+/g, ' ')
+      .trim();
+    if (!raw) return;
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(raw);
+    utterance.lang = /[\u4E00-\u9FFF]/.test(raw) ? 'zh-CN' : 'en-US';
+    utterance.rate = 1.05;
+    utterance.onend = () => setIsSpeaking(false);
+    utterance.onerror = () => setIsSpeaking(false);
+    setIsSpeaking(true);
+    window.speechSynthesis.speak(utterance);
   };
 
   const handlePromoteToFinal = async (sourceVer: number) => {
@@ -494,7 +560,13 @@ export const WorkbenchView: React.FC<WorkbenchViewProps> = ({
                   <span className="step-num">01</span>
                   <span>选题</span>
                 </span>
-                <span className="step-meta">{article.wordCounts.topic} 字</span>
+                <span className="step-meta">
+                  {runningJob && runningJob.action.startsWith('topic_') ? (
+                    <span className="spinner" />
+                  ) : (
+                    `${article.wordCounts.topic} 字`
+                  )}
+                </span>
               </button>
 
               <button
@@ -520,7 +592,8 @@ export const WorkbenchView: React.FC<WorkbenchViewProps> = ({
                 </span>
                 <span className="step-meta">
                   {runningJob &&
-                  (runningJob.action === 'stage3_revise' ||
+                  (runningJob.action === 'stage3_diagnose' ||
+                    runningJob.action === 'stage3_revise' ||
                     runningJob.action.includes('review') ||
                     runningJob.action.includes('polish')) ? (
                     <span className="spinner" />
@@ -541,7 +614,13 @@ export const WorkbenchView: React.FC<WorkbenchViewProps> = ({
                   <span className="step-num">04</span>
                   <span>定稿</span>
                 </span>
-                <span className="step-meta">{article.wordCounts.final} 字</span>
+                <span className="step-meta">
+                  {runningJob && runningJob.action === 'final_slop_check' ? (
+                    <span className="spinner" />
+                  ) : (
+                    `${article.wordCounts.final} 字`
+                  )}
+                </span>
               </button>
 
               <button
@@ -604,14 +683,103 @@ export const WorkbenchView: React.FC<WorkbenchViewProps> = ({
             )}
 
             {stage === '01' && !article.isLegacySingleFile && (
-              <button
-                type="button"
-                className="btn btn-primary btn-sm"
-                style={{ width: '100%' }}
-                onClick={() => void handleSwitchStage('02')}
-              >
-                去写 02 初稿 →
-              </button>
+              <div className="sidebar-panel-stack">
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  style={{ width: '100%' }}
+                  onClick={() => void handleSwitchStage('02')}
+                >
+                  去写 02 初稿 →
+                </button>
+
+                <div className="sidebar-divider" />
+
+                <div className="stage-helper-group">
+                  <div className="sidebar-section-title">01 选题打磨（可选）</div>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    style={{ width: '100%' }}
+                    disabled={busy || Boolean(runningJob)}
+                    onClick={async () => {
+                      await flushAllDirty();
+                      await onRunAi({
+                        articleId: article.id,
+                        action: 'topic_sharpen_claim',
+                        model: defaultModel,
+                      });
+                    }}
+                    title="帮你收窄为一句可被反驳的核心命题与读者认知缺口"
+                  >
+                    {runningJob?.action === 'topic_sharpen_claim' ? (
+                      <>
+                        <span className="spinner" />
+                        <span>提炼论点中…</span>
+                      </>
+                    ) : (
+                      '收敛单一论点（Claim）'
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    style={{ width: '100%' }}
+                    disabled={busy || Boolean(runningJob)}
+                    onClick={async () => {
+                      await flushAllDirty();
+                      await onRunAi({
+                        articleId: article.id,
+                        action: 'topic_research_evidence',
+                        model: defaultModel,
+                      });
+                    }}
+                    title="搜寻最强反方立场与一手案例线索附在文末"
+                  >
+                    {runningJob?.action === 'topic_research_evidence' ? (
+                      <>
+                        <span className="spinner" />
+                        <span>调研反例中…</span>
+                      </>
+                    ) : (
+                      '调研反例与一手弹药'
+                    )}
+                  </button>
+                </div>
+
+                {lastFallbackPrompt && (
+                  <div className="sidebar-fallback-box">
+                    <div style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>
+                      可通过对话执行或复制 Prompt：
+                    </div>
+                    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                      {canSendMessage && (
+                        <button
+                          type="button"
+                          className="btn btn-info btn-sm"
+                          onClick={() => onSendChatPrompt(lastFallbackPrompt)}
+                        >
+                          发送到对话
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        onClick={() => onCopyText(lastFallbackPrompt, 'Stage 01 Prompt')}
+                      >
+                        复制 Prompt
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-sm"
+                        onClick={onClearFallbackPrompt}
+                      >
+                        关闭
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
             )}
 
             {stage === '02' && !article.isLegacySingleFile && (
@@ -638,6 +806,7 @@ export const WorkbenchView: React.FC<WorkbenchViewProps> = ({
                 onJumpToAnnotation={handleJumpToAnnotation}
                 onDeleteAnnotation={handleDeleteAnnotation}
                 onClearAllAnnotations={handleClearAllAnnotations}
+                onRunDiagnosis={handleRunStage3Diagnosis}
                 onStartRevision={handleStartStage3Revision}
                 onPromoteToFinal={handlePromoteToFinal}
                 onSendChatPrompt={onSendChatPrompt}
@@ -694,6 +863,101 @@ export const WorkbenchView: React.FC<WorkbenchViewProps> = ({
                 >
                   进入 06 平台发布 →
                 </button>
+
+                <div className="sidebar-divider" />
+
+                <div className="stage-helper-group">
+                  <div className="sidebar-section-title">发稿前自检</div>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    style={{ width: '100%' }}
+                    disabled={!speechAvailable || !hasFinalContent}
+                    onClick={handleToggleReadAloud}
+                    title={
+                      speechAvailable
+                        ? '使用浏览器语音朗读定稿，用耳朵发现卡顿句子'
+                        : '当前运行环境不支持语音朗读'
+                    }
+                  >
+                    {isSpeaking ? '停止朗读' : '朗读检查（Read Aloud）'}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    style={{ width: '100%' }}
+                    disabled={!hasFinalContent || busy || Boolean(runningJob)}
+                    onClick={async () => {
+                      await flushAllDirty();
+                      await onRunAi({
+                        articleId: article.id,
+                        action: 'final_slop_check',
+                        model: defaultModel,
+                      });
+                    }}
+                    title="AI 只出体检结论，不改写定稿"
+                  >
+                    {runningJob?.action === 'final_slop_check' ? (
+                      <>
+                        <span className="spinner" />
+                        <span>自检中…</span>
+                      </>
+                    ) : (
+                      '人味 / AI 味自检'
+                    )}
+                  </button>
+                </div>
+
+                {fileContent('04-audit.md').trim() && (
+                  <div className="stage4-audit-box">
+                    <div className="stage4-audit-header">
+                      <span>自检结论</span>
+                      <button
+                        type="button"
+                        className="stage3-clear-all-btn"
+                        onClick={() => void onSaveStage(article.id, '04-audit.md', '')}
+                      >
+                        清空
+                      </button>
+                    </div>
+                    <div className="stage4-audit-content">
+                      {fileContent('04-audit.md').trim()}
+                    </div>
+                  </div>
+                )}
+
+                {lastFallbackPrompt && (
+                  <div className="sidebar-fallback-box">
+                    <div style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>
+                      可通过对话执行或复制自检 Prompt：
+                    </div>
+                    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                      {canSendMessage && (
+                        <button
+                          type="button"
+                          className="btn btn-info btn-sm"
+                          onClick={() => onSendChatPrompt(lastFallbackPrompt)}
+                        >
+                          发送到对话
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        onClick={() => onCopyText(lastFallbackPrompt, 'Stage 04 自检 Prompt')}
+                      >
+                        复制 Prompt
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-sm"
+                        onClick={onClearFallbackPrompt}
+                      >
+                        关闭
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
             )}
 

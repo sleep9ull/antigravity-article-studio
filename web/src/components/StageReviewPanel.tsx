@@ -3,10 +3,20 @@ import type {
   AiJobRecord,
   AiModelAlias,
   Stage3Annotation,
+  Stage3AnnotationCategory,
+  Stage3RevisionMode,
   Stage3State,
   Stage3VersionMeta,
 } from '../types';
 import { type PendingHighlight, renderAnnotatedMarkdownHtml } from '../utils/markdown';
+
+const CATEGORY_LABELS: Record<Stage3AnnotationCategory, string> = {
+  fluff: '去废话',
+  structure: '重组',
+  logic: '补因果',
+  specificity: '补一手细节',
+  slop: '反AI味',
+};
 
 export interface DraftSelectionAnchor {
   quote: string;
@@ -28,7 +38,8 @@ interface StageReviewSidebarControlsProps {
   onJumpToAnnotation: (id: string) => void;
   onDeleteAnnotation: (id: string) => void;
   onClearAllAnnotations: () => void;
-  onStartRevision: (model: AiModelAlias) => Promise<void>;
+  onRunDiagnosis: (model: AiModelAlias) => Promise<void>;
+  onStartRevision: (model: AiModelAlias, mode: Stage3RevisionMode) => Promise<void>;
   onPromoteToFinal: (sourceVersion: number) => Promise<void>;
   onSendChatPrompt: (prompt: string) => Promise<void>;
   onCopyText: (text: string, label: string) => Promise<void>;
@@ -52,6 +63,7 @@ export const StageReviewSidebarControls: React.FC<StageReviewSidebarControlsProp
   onJumpToAnnotation,
   onDeleteAnnotation,
   onClearAllAnnotations,
+  onRunDiagnosis,
   onStartRevision,
   onPromoteToFinal,
   onSendChatPrompt,
@@ -59,6 +71,7 @@ export const StageReviewSidebarControls: React.FC<StageReviewSidebarControlsProp
   onClearFallbackPrompt,
 }) => {
   const [model, setModel] = useState<AiModelAlias>(defaultModel);
+  const [revisionMode, setRevisionMode] = useState<Stage3RevisionMode>('reorganize');
   const [confirmClearAll, setConfirmClearAll] = useState(false);
 
   const activeAnnotations = useMemo(
@@ -182,6 +195,11 @@ export const StageReviewSidebarControls: React.FC<StageReviewSidebarControlsProp
                 >
                   <div className="stage3-sidebar-anno-head">
                     <span className="anno-index-badge">#{idx + 1}</span>
+                    {anno.author === 'ai' && (
+                      <span className="anno-ai-tag">
+                        AI{anno.category ? ` · ${CATEGORY_LABELS[anno.category]}` : ''}
+                      </span>
+                    )}
                     <span className="stage3-sidebar-anno-quote">「{anno.quote}」</span>
                   </div>
                   <div className="stage3-sidebar-anno-comment">{anno.comment}</div>
@@ -200,7 +218,7 @@ export const StageReviewSidebarControls: React.FC<StageReviewSidebarControlsProp
         )}
       </div>
 
-      {/* Start revision trigger */}
+      {/* Two-beat Adversarial Diagnosis + Revision */}
       <div className="field-group">
         <select
           className="select"
@@ -215,12 +233,41 @@ export const StageReviewSidebarControls: React.FC<StageReviewSidebarControlsProp
 
         <button
           type="button"
+          className="btn btn-sm"
+          style={{ width: '100%' }}
+          disabled={(!hasDraft && stage3.versions.length === 0) || Boolean(runningJob)}
+          onClick={() => void onRunDiagnosis(model)}
+          title="第 1 拍：AI 先诊断问题并在右侧生成批注，不改动正文"
+        >
+          {runningJob?.action === 'stage3_diagnose' ? (
+            <>
+              <span className="spinner" />
+              <span>AI 诊断中…</span>
+            </>
+          ) : (
+            'AI 诊断（生成批注）'
+          )}
+        </button>
+
+        <select
+          className="select"
+          value={revisionMode}
+          onChange={(e) => setRevisionMode(e.target.value as Stage3RevisionMode)}
+          aria-label="修改模式"
+        >
+          <option value="reorganize">模式: 结构重组（反平滑）</option>
+          <option value="targeted">模式: 仅按批注精修</option>
+          <option value="cleanup_dictation">模式: 清理口述稿</option>
+        </select>
+
+        <button
+          type="button"
           className="btn btn-primary btn-sm"
           style={{ width: '100%' }}
           disabled={(!hasDraft && stage3.versions.length === 0) || Boolean(runningJob)}
-          onClick={() => void onStartRevision(model)}
+          onClick={() => void onStartRevision(model, revisionMode)}
         >
-          {runningJob ? (
+          {runningJob && runningJob.action !== 'stage3_diagnose' ? (
             <>
               <span className="spinner" />
               <span>AI 修改中…</span>
@@ -621,6 +668,11 @@ export const Stage3PreviewCanvas: React.FC<Stage3PreviewCanvasProps> = ({
             >
               <div className="stage3-margin-card-head">
                 <span className="anno-index-badge">#{idx + 1}</span>
+                {anno.author === 'ai' && (
+                  <span className="anno-ai-tag">
+                    AI{anno.category ? ` · ${CATEGORY_LABELS[anno.category]}` : ''}
+                  </span>
+                )}
                 <span className="stage3-margin-quote-inline">「{anno.quote}」</span>
                 <button
                   type="button"

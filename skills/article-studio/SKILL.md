@@ -34,18 +34,26 @@ Standalone root `.md` files in the workspace folder are also indexed as legacy s
 
 - `open_article_studio({ article_id?, stage?, view? })`: Open the Article Studio UI (`stage` in `'01'..'06'`).
 - `list_articles({ stage?, query? })`: List articles with word counts, timestamps, and 6-stage progress (`'01'..'06'`).
-- `read_article_stage({ article_id, file })`: Read a stage file (`01-topic.md`, `02-draft.md`, `03-review.md`, `03-polished.md`, `03-polished-v*.md`, `04-final.md`, `05-*.md`, `06-x.md`, `06-wechat.md`, `06-xiaohongshu.md`, `06-markdown.md`).
+- `read_article_stage({ article_id, file })`: Read a stage file (`01-topic.md`, `02-draft.md`, `03-review.md`, `03-polished.md`, `03-polished-v*.md`, `04-final.md`, `04-audit.md`, `05-*.md`, `06-x.md`, `06-wechat.md`, `06-xiaohongshu.md`, `06-markdown.md`).
 - `write_article_stage({ article_id, file, content, allow_overwrite_draft? })`: Write Markdown back to a stage file. Always keep `02-draft.md` intact by default (`allow_overwrite_draft` defaults to `false`).
+- `write_stage3_diagnosis({ article_id, version, annotations, general_feedback?, replace_existing? })`: Attach categorized adversarial editorial diagnosis annotations (`fluff` | `structure` | `logic` | `specificity` | `slop`) to a Stage 03 version (or `0` for `02-draft.md`) while preserving human notes.
 
 ## Editorial Workflow Guidelines
 
-### Stage 03: AI Review, Annotations & Branching Revisions
-1. Read `01-topic.md` (intent, audience, angle) and `02-draft.md` (human draft).
-2. Generate `03-polished-v1.md` (mirrored to `03-polished.md`) and `03-review.md` while preserving the author's original voice, insights, and concrete examples.
-3. For annotation-driven revisions, apply the author's `通用意见` and inline passage annotations cleanly to create the next version (`v2`, `v3`, ...) with accurate parent lineage. Do not modify `02-draft.md`.
+### Stage 01: Claim Sharpening & Counter-Example Research (Optional)
+1. Preserve the author's YAML frontmatter and original notes verbatim.
+2. When asked, append either `## 论点逼问（Claim & Gap）` (a falsifiable claim + reader gap + sharp questions) or `## 反例与一手弹药` (steelman counter-argument + counter-examples) without generating outline templates.
 
-### Stage 04: Final Manuscript (`04-final.md`)
-1. Promote the chosen Stage 03 version (or Stage 02 draft) into `04-final.md` as the single source of truth for downstream outputs.
+### Stage 03: Two-Beat Adversarial Review & Branching Revisions
+1. **Beat 1 (`write_stage3_diagnosis`)**: Read `01-topic.md` and the active source version (`02-draft.md` or `03-polished-v*.md`), leave article prose untouched, and post surgical margin annotations along the 5 red lines (`fluff`, `structure`, `logic`, `specificity`, `slop`).
+2. **Beat 2 (`v1`, `v2`, `v3` branching)**: Respect the requested mode:
+   - `reorganize` (anti-smoothing): bold structural reordering and fluff cuts while preserving the author's sharp voice, personal anecdotes, and edges.
+   - `targeted`: modify only annotated passages and `通用意见`, keeping unannotated prose intact.
+   - `cleanup_dictation`: remove spoken fillers and fix punctuation/paragraphs while preserving 100% of spoken syntax and voice.
+
+### Stage 04: Final Manuscript (`04-final.md`) & Pre-Publish Audit (`04-audit.md`)
+1. Promote the chosen Stage 03 version (or Stage 02 draft) into `04-final.md` for final human shaping.
+2. Pre-publish slop checks write concise 4-point findings to `04-audit.md` without modifying `04-final.md`.
 
 ### Stage 05: Derivative Editions (`05-*.md`)
 1. Default to `04-final.md` (falling back to `03-polished.md`, then `02-draft.md`) plus `01-topic.md` for context.

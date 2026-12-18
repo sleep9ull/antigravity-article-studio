@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
-import type { AiJobRecord, AiModelAlias, LsEnv, PluginConfig } from './types.js';
+import type { AiActionType, AiJobRecord, AiModelAlias, LsEnv, PluginConfig } from './types.js';
 
 const DEFAULT_CONFIG: PluginConfig = {
   workspaceDir: '',
@@ -129,17 +129,27 @@ export function readLsEnv(dataDir: string): LsEnv | null {
   }
 }
 
+const VALID_AI_ACTIONS = new Set<AiActionType>([
+  'review_and_polish',
+  'review_only',
+  'polish_light',
+  'custom_stage3',
+  'topic_sharpen_claim',
+  'topic_research_evidence',
+  'stage3_diagnose',
+  'stage3_revise',
+  'final_slop_check',
+  'generate_derivative',
+  'generate_platform_output',
+]);
+
 function parseJobRecord(raw: unknown): AiJobRecord | null {
   if (!isRecord(raw)) return null;
   if (typeof raw.conversationId !== 'string' || !raw.conversationId.trim()) return null;
   if (typeof raw.articleId !== 'string' || !raw.articleId.trim()) return null;
-  const action =
-    raw.action === 'review_and_polish' ||
-    raw.action === 'review_only' ||
-    raw.action === 'polish_light' ||
-    raw.action === 'custom_stage3' ||
-    raw.action === 'generate_derivative'
-      ? raw.action
+  const action: AiActionType =
+    typeof raw.action === 'string' && VALID_AI_ACTIONS.has(raw.action as AiActionType)
+      ? (raw.action as AiActionType)
       : 'review_and_polish';
   const status =
     raw.status === 'running' || raw.status === 'idle' || raw.status === 'error'

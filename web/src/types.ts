@@ -6,12 +6,25 @@ export type PlatformId = 'x' | 'wechat' | 'xiaohongshu' | 'markdown';
 
 export type AiModelAlias = 'pro' | 'flash' | 'flash_lite';
 
+export type Stage3RevisionMode = 'reorganize' | 'targeted' | 'cleanup_dictation';
+
+export type Stage3AnnotationCategory =
+  | 'fluff'
+  | 'structure'
+  | 'logic'
+  | 'specificity'
+  | 'slop';
+
 export type AiActionType =
   | 'review_and_polish'
   | 'review_only'
   | 'polish_light'
   | 'custom_stage3'
+  | 'topic_sharpen_claim'
+  | 'topic_research_evidence'
+  | 'stage3_diagnose'
   | 'stage3_revise'
+  | 'final_slop_check'
   | 'generate_derivative'
   | 'generate_platform_output';
 
@@ -92,6 +105,8 @@ export interface Stage3Annotation {
   suffix: string;
   blockIndex: number;
   comment: string;
+  author?: 'human' | 'ai';
+  category?: Stage3AnnotationCategory;
   createdAt: string;
   updatedAt: string;
 }

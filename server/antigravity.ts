@@ -1,5 +1,12 @@
 import { isRecord } from './storage.js';
-import type { AiActionType, ArticleDetail, LsEnv, PlatformId, Stage3Annotation } from './types.js';
+import type {
+  AiActionType,
+  ArticleDetail,
+  LsEnv,
+  PlatformId,
+  Stage3Annotation,
+  Stage3RevisionMode,
+} from './types.js';
 
 export interface DispatchResult {
   dispatched: boolean;
@@ -27,6 +34,81 @@ function getFileContent(detail: ArticleDetail, fileName: string): string {
 function getFilePath(detail: ArticleDetail, fileName: string): string {
   const found = detail.files.find((f) => f.file === fileName);
   return found?.path ?? `${detail.article.folderPath}/${fileName}`;
+}
+
+export function buildTopicHelperPrompt(
+  detail: ArticleDetail,
+  mode: 'topic_sharpen_claim' | 'topic_research_evidence',
+): string {
+  const { article } = detail;
+  const topicPath = getFilePath(detail, '01-topic.md');
+
+  const roleTask =
+    mode === 'topic_sharpen_claim'
+      ? `请扮演犀利的选题编辑，帮作者把宽泛想法收窄为**可被反驳的单一命题（Claim）**：
+1. 基于作者已有思考，提炼 **1～2 句有人可能会反驳的核心主张（Claim）**（禁止写成四平八稳的“探讨 XXX 的重要性”）。
+2. 明确写出 **读者认知缺口（The Gap）**：读者此刻已经知道什么 vs 看完这篇文章后真正需要被改变的认知是什么。
+3. 追问 **2～3 个最犀利的问题**，逼作者调动真实踩坑经历、具体数字或反直觉细节来支撑这个 Claim。
+将结果追加写入 \`01-topic.md\` 底部的 \`## 论点逼问（Claim & Gap）\` 小节。`
+      : `请扮演调研搭档，帮作者为这个论点寻找**最强反方视角与一手弹药**：
+1. 构造 **最强反方立场（Steelman Counter-Argument）**：如果反对这个观点的聪明人来反驳，最有力的质疑是什么？
+2. 给出 **2～3 个具体反例、边界条件或容易忽略的反面数据**，避免文章沦为一厢情愿的单向说教。
+3. 列出 **3～5 条值得查证的一手资料线索 / 关键问题**（严禁凭空编造虚假统计数字或不存在的论文链接）。
+将结果追加写入 \`01-topic.md\` 底部的 \`## 反例与一手弹药\` 小节。`;
+
+  return `你正在协助用户在 Article Studio 中打磨文章《${article.title}》（article_id: \`${article.id}\`）的第 01 阶段选题。
+
+### 文章文件位置
+- 01 选题记录（读取并追加到底部）：\`${topicPath}\`
+
+### 任务要求
+${roleTask}
+
+### 执行约束（务必遵守）
+1. 先调用 \`read_article_stage\` 读取 \`01-topic.md\`。
+2. **完整保留顶部的 YAML frontmatter 和作者已写的所有原始内容**，只把本次输出追加到文档末尾对应小节（若已存在同名小节可替换更新该小节）。
+3. **绝对不要替作者生成完整文章大纲模板或正文段落**，把表达结构与写作主动权留给作者。
+4. 完成后调用 \`write_article_stage\`（\`article_id: "${article.id}"\`, \`file: "01-topic.md"\`）保存结果。`;
+}
+
+export function buildStage3DiagnosisPrompt(
+  detail: ArticleDetail,
+  params: {
+    sourceVersion: number;
+    sourceFile: string;
+  },
+): string {
+  const { article } = detail;
+  const topicPath = getFilePath(detail, '01-topic.md');
+  const sourcePath = getFilePath(detail, params.sourceFile);
+  const sourceLabel =
+    params.sourceVersion === 0 ? '02 人类初稿' : `第 ${params.sourceVersion} 版 (${params.sourceFile})`;
+
+  return `你正在协助用户在 Article Studio 中对文章《${article.title}》（article_id: \`${article.id}\`）的 **${sourceLabel}** 执行【第 1 拍：对抗式编辑诊断（Adversarial Editor）】。
+
+### 文章文件位置
+- 01 选题背景：\`${topicPath}\`
+- 诊断对象（只读，严禁修改）：\`${sourcePath}\`
+
+### 诊断目标：只打批注，不改原文
+你的职责是像苛刻而专业的资深编辑一样直接往稿子上划重点打批注，**不要改写正文、不要替作者磨平表达**。请聚焦以下 5 条编辑红线，挑出 **4～8 处最值得动刀的具体片段**：
+1. \`fluff\`（**可移植废话测试**）：这句话或这段如果原封不动贴进另一篇同主题文章里也能成立，直接建议删掉。
+2. \`structure\`（**结构重组优于字面润色**）：哪段金句/冲突该直接提到第 1 段当钩子、哪段属于无效铺垫、结尾是否在讲完核心观点后还在多余总结。
+3. \`logic\`（**假论证与逻辑断层**）：抓出没有因果连接（缺少“因为/虽然/但/所以”实质推导）的跳跃短句。
+4. \`specificity\`（**“Yours”具体性缺口**）：标出空泛表述（如“很多团队”“研究表明”“大幅提升”），直接追问作者补上具体数字、亲历踩坑或个人判断。
+5. \`slop\`（**AI 味与装腔预警**）：抓出“不是 X 而是 Y”句式、强行三段排比、空洞拔高词（如“关键性/颠覆性/赋能/本质上是”）。
+
+### 执行约束（务必遵守）
+1. 先调用 \`read_article_stage\` 读取 \`01-topic.md\` 和 \`${params.sourceFile}\`。
+2. **严禁修改 \`02-draft.md\` 或任何 \`03-polished*.md\` 正文文件**。
+3. 必须调用 \`write_stage3_diagnosis\` 工具直接写入右侧批注区，参数如下：
+   - \`article_id\`: \`"${article.id}"\`
+   - \`version\`: \`${params.sourceVersion}\`
+   - \`general_feedback\`: 用 2～4 句话总结全篇最大的结构硬伤与最优先的修改方向。
+   - \`annotations\`: 数组，每项包含：
+     - \`quote\`: **必须从 \`${params.sourceFile}\` 正文中原样复制的连续原文片段**（建议 8～40 字，不要包含 Markdown 语法符号如 \`**\` 或 \`##\`，以确保能在预览区精确定位高亮）。
+     - \`category\`: \`"fluff"\` | \`"structure"\` | \`"logic"\` | \`"specificity"\` | \`"slop"\`
+     - \`comment\`: 一针见血的审阅意见与给作者的修改/补充建议。`;
 }
 
 export function buildStage3Prompt(
@@ -91,6 +173,7 @@ export function buildStage3RevisionPrompt(
     targetFile: string;
     generalFeedback: string;
     annotations: Stage3Annotation[];
+    mode?: Stage3RevisionMode;
   },
 ): string {
   const { article } = detail;
@@ -99,6 +182,7 @@ export function buildStage3RevisionPrompt(
   const targetPath = `${article.folderPath}/${params.targetFile}`;
   const sourceLabel =
     params.sourceVersion === 0 ? '02 人类初稿' : `第 ${params.sourceVersion} 版 (${params.sourceFile})`;
+  const mode: Stage3RevisionMode = params.mode ?? 'reorganize';
 
   const feedbackBlock = params.generalFeedback.trim()
     ? `### 通用修改意见\n${params.generalFeedback.trim()}\n\n`
@@ -108,6 +192,8 @@ export function buildStage3RevisionPrompt(
     params.annotations.length > 0
       ? `### 局部批注（共 ${params.annotations.length} 条）\n${params.annotations
           .map((a, idx) => {
+            const catBadge = a.category ? `[${a.category}] ` : '';
+            const authorBadge = a.author === 'ai' ? '(AI诊断 · 已保留) ' : '';
             const ctxParts = [
               a.prefix ? `前文「…${a.prefix.slice(-24)}」` : '',
               `引用原文：「${a.quote}」`,
@@ -115,15 +201,29 @@ export function buildStage3RevisionPrompt(
             ]
               .filter(Boolean)
               .join(' | ');
-            return `${idx + 1}. ${ctxParts}\n   - 修改批注：${a.comment}`;
+            return `${idx + 1}. ${authorBadge}${catBadge}${ctxParts}\n   - 修改批注：${a.comment}`;
           })
           .join('\n')}\n\n`
       : '';
 
-  const fallbackTask =
-    !feedbackBlock && !annotationsBlock
-      ? `### 修改要求\n当前未指定额外批注，请结合 \`01-topic.md\` 对 ${sourceLabel} 做一次结构优化与文字润色，生成更加凝练流畅的新版本。\n\n`
-      : '';
+  let modeGuide = '';
+  if (mode === 'targeted') {
+    modeGuide = `### 本次修改模式：仅按批注精修（最大程度保留原声）
+- **严格只改被【局部批注】或【通用修改意见】点名的地方**；
+- 未被点名的段落、短句和口语表达请原样保留，不要为了“顺滑”而擅自改写作者原句；
+- 若没有批注和通用意见，只做最克制的错别字与标点修正。`;
+  } else if (mode === 'cleanup_dictation') {
+    modeGuide = `### 本次修改模式：清理语音口述稿（Voice Dictation Cleanup）
+- 源稿来自语音口述记录，**你的任务仅限于：去除重复口癖（如“呃/然后那个/就是说”）、修正错别字/同音误识别、补充合理标点与自然分段**；
+- **100% 保留说话人的句式习惯、第一人称口语节奏、观点与真实细节**，严禁把口语强行改写成书面八股文，也不要替换用户的词汇风格；
+- 若用户在批注或通用意见中有明确局部要求，请一并落实。`;
+  } else {
+    modeGuide = `### 本次修改模式：结构重组（严格反平滑 / Anti-Smoothing）
+- **结构大刀阔斧优于字面润色**：大胆调整段落顺序，把最强冲突或核心判断直接提到开篇，大块删掉放到别的文章里也成立的泛泛废话，若结尾只是在重复总结前文则果断收尾；
+- **严格禁止 AI 平滑（No Smoothing）**：保留作者粗粝但鲜活的口吻、偏见、幽默感与具体踩坑细节，绝对不要改写成人畜无害的教科书或咨询报告腔；
+- **反 Slop 禁令**：禁止使用“不是 X，而是 Y”廉价对比句式、避免刻意的三段式排比与“赋能/关键性/颠覆性/本质上是”等空洞词汇；
+- 全面落实上方的【通用修改意见】与每条【局部批注】。`;
+  }
 
   return `你正在协助用户在 Article Studio 中基于 **${sourceLabel}** 修订文章《${article.title}》（article_id: \`${article.id}\`），生成 **第 ${params.targetVersion} 版**（\`${params.targetFile}\`）。
 
@@ -132,11 +232,38 @@ export function buildStage3RevisionPrompt(
 - 修改基准源稿（${sourceLabel}）：\`${sourcePath}\`
 - 目标新版本（输出）：\`${targetPath}\`
 
-${feedbackBlock}${annotationsBlock}${fallbackTask}### 执行约束（务必遵守）
+${modeGuide}
+
+${feedbackBlock}${annotationsBlock}### 执行约束（务必遵守）
 1. 请务必以 **\`${params.sourceFile}\`** 为直接基准进行修改（即使目录中存在其它较新的平行版本，也请严格以 ${sourceLabel} 为底稿），先通过 \`read_article_stage\` 读取 \`01-topic.md\` 和 \`${params.sourceFile}\`。
-2. 逐条准确落实上述【通用修改意见】与每条【局部批注】；未被批注的段落尽量保留作者原有逻辑、案例与表达质感。
-3. **严禁修改 \`02-draft.md\` 或任何已有的历史版本文件（如 \`03-polished-v*.md\`）**。
-4. 完成后调用 \`write_article_stage\`（参数 \`article_id: "${article.id}"\`, \`file: "${params.targetFile}"\`）保存完整的第 ${params.targetVersion} 版 Markdown 正文。`;
+2. **严禁修改 \`02-draft.md\` 或任何已有的历史版本文件（如 \`03-polished-v*.md\`）**。
+3. 完成后调用 \`write_article_stage\`（参数 \`article_id: "${article.id}"\`, \`file: "${params.targetFile}"\`）保存完整的第 ${params.targetVersion} 版 Markdown 正文。`;
+}
+
+export function buildFinalSlopAuditPrompt(detail: ArticleDetail): string {
+  const { article } = detail;
+  const topicPath = getFilePath(detail, '01-topic.md');
+  const finalPath = getFilePath(detail, '04-final.md');
+  const auditPath = getFilePath(detail, '04-audit.md');
+
+  return `你正在协助用户在 Article Studio 中对文章《${article.title}》（article_id: \`${article.id}\`）的定稿执行【发稿前人味 / Slop 自检】。
+
+### 文章文件位置
+- 01 选题目标：\`${topicPath}\`
+- 04 定稿正文（只读，严禁修改）：\`${finalPath}\`
+- 04 自检报告（输出）：\`${auditPath}\`
+
+### 自检清单（简洁犀利，只下诊断结论，不重写原文）
+请逐条给出简短明确的体检结论（通过 / 需微调 + 一句话指出具体段落或问题）：
+1. **前三段 AI 味测试**：开头前三段是否有下定义、放空话、三段排比或“不是 X 而是 Y”套话？
+2. **开篇直接性**：第一段是否直接进入核心冲突/场景，还是仍在绕弯做宏观背景铺垫？
+3. **“Yours”具体性**：全文是否有足够的具体数字、真实案例、源码/踩坑细节或只有作者才能说出的判断？
+4. **结尾克制度**：观点讲完时是否干脆收尾，有没有多余的总结升华？
+
+### 执行约束（务必遵守）
+1. 先调用 \`read_article_stage\` 读取 \`01-topic.md\` 和 \`04-final.md\`。
+2. **绝对不要修改 \`04-final.md\`**（最终塑形与修改全部留给人类作者自己动手）。
+3. 将紧凑简洁的 4 项体检结论直接写入 \`04-audit.md\`（调用 \`write_article_stage\`，\`article_id: "${article.id}"\`, \`file: "04-audit.md"\`）。`;
 }
 
 function resolveBestSourceFile(detail: ArticleDetail, preferred?: string): string {
@@ -192,8 +319,9 @@ ${presetGuidance}
 ${extra}
 ### 执行约束（务必遵守）
 1. 请先使用 \`article-studio\` MCP 工具 \`read_article_stage\`（或直接读取上述路径）读取 \`01-topic.md\` 和 \`${resolvedSource}\`。
-2. **严禁修改 \`02-draft.md\` 与 \`04-final.md\`**。
-3. 使用 \`write_article_stage\`（\`article_id: "${article.id}"\`, \`file: "${targetFile}"\`）保存完整的 Markdown 衍生稿。`;
+2. **保留人味与一手细节**：必须保留定稿中的真实案例、具体数字、个人踩坑经验与鲜明立场，**严禁为了适配衍生形式而磨平表达或退化成“不是 X 而是 Y”、空泛三段排比等 AI 模板**。
+3. **严禁修改 \`02-draft.md\` 与 \`04-final.md\`**。
+4. 使用 \`write_article_stage\`（\`article_id: "${article.id}"\`, \`file: "${targetFile}"\`）保存完整的 Markdown 衍生稿。`;
 }
 
 export function buildPlatformOutputPrompt(
@@ -255,8 +383,9 @@ ${meta.guide}
 ${extra}
 ### 执行约束（务必遵守）
 1. 先通过 \`read_article_stage\` 读取 \`01-topic.md\` 和 \`${resolvedSource}\`。
-2. **严禁修改 \`02-draft.md\` 或 \`04-final.md\`**。
-3. 使用 \`write_article_stage\`（\`article_id: "${article.id}"\`, \`file: "${meta.file}"\`）保存可直接发布的最终内容。`;
+2. **保留定稿人味与锐度**：在遵循目标平台排版/长度规则的前提下，必须继承 \`${resolvedSource}\` 中的具体案例、关键数字与鲜明立场，**严禁退化成千篇一律的通用营销号模板或廉价“不是 X 而是 Y”排比**。
+3. **严禁修改 \`02-draft.md\` 或 \`04-final.md\`**。
+4. 使用 \`write_article_stage\`（\`article_id: "${article.id}"\`, \`file: "${meta.file}"\`）保存可直接发布的最终内容。`;
 }
 
 export async function dispatchConversation(

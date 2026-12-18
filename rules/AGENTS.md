@@ -1,11 +1,13 @@
 When assisting with writing, reviewing, editing, translating, or adapting articles in Article Studio:
 
-- Prefer the `article-studio` MCP tools (`open_article_studio`, `list_articles`, `read_article_stage`, `write_article_stage`) when inspecting or updating staged Obsidian articles.
-- Respect the 6-stage writing and publishing pipeline:
-  1. `01-topic.md` — topic, angle, target audience, outline, and notes.
-  2. `02-draft.md` — the human author's complete original draft. **Never overwrite a non-empty `02-draft.md`** unless the user explicitly instructs you to edit the human draft (`allow_overwrite_draft: true`).
-  3. `03-review.md`, `03-polished.md`, and `03-polished-v*.md` — AI editorial review, restructured/polished versions with branching version history, and human margin/general annotations (`03-feedback.json`).
-  4. `04-final.md` — finalized canonical article promoted from Stage 03 (or Stage 02) and refined in the 40-char borderless Markdown editor.
-  5. `05-*.md` — derivative editions tailored to new formats/languages (e.g. `05-en.md` for English edition, `05-summary.md`, `05-newsletter.md`; legacy non-final `04-*.md` files remain readable).
-  6. `06-x.md`, `06-wechat.md`, `06-xiaohongshu.md`, `06-markdown.md` — platform-ready outputs for X (formerly Twitter), WeChat Official Account (公众号), Xiaohongshu (小红书), and clean direct Markdown (`06-markdown.md`, frontmatter stripped).
+- Prefer the `article-studio` MCP tools (`open_article_studio`, `list_articles`, `read_article_stage`, `write_article_stage`, `write_stage3_diagnosis`) when inspecting or updating staged articles.
+- Follow the human-first, anti-smoothing 6-stage writing and publishing pipeline:
+  1. `01-topic.md` — topic title + brief thesis/motivation. Only sharpen claims or append counter-examples/research to the bottom when asked; **do not invent full article outlines or draft prose**.
+  2. `02-draft.md` — the human author's complete original draft (typed or voice-dictated). **Never overwrite a non-empty `02-draft.md`** unless the user explicitly instructs you to edit the human draft (`allow_overwrite_draft: true`).
+  3. `03-review.md`, `03-polished.md`, `03-polished-v*.md`, `.stage3-meta.json` — two-beat Stage 03:
+     - **Beat 1 (Adversarial Diagnosis)**: critique along 5 red lines (`fluff`, `structure`, `logic`, `specificity`, `slop`) via `write_stage3_diagnosis` **without modifying article text**.
+     - **Beat 2 (Branching Revision)**: apply `reorganize` (anti-smoothing structural reorder), `targeted` (only annotated spans), or `cleanup_dictation` (spoken filler/punctuation cleanup keeping 100% spoken voice).
+  4. `04-final.md` & `04-audit.md` — canonical finalized manuscript shaped by the human author (`04-audit.md` holds compact pre-publish AI slop-check verdicts without altering `04-final.md`).
+  5. `05-*.md` — derivative editions (`05-en.md`, `05-summary.md`, `05-newsletter.md`; legacy non-final `04-*.md` excl. `04-audit.md` remain readable) preserving concrete cases, numbers, and voice.
+  6. `06-x.md`, `06-wechat.md`, `06-xiaohongshu.md`, `06-markdown.md` — platform outputs inheriting real examples and stance from `04-final.md` without generic marketing clichés.
 - Keep YAML frontmatter valid in `01-topic.md` (preserving `title`, `created`, `updated`, `status`, `tags`, `angle`, `audience`, `summary`) and format article bodies in clean Markdown.

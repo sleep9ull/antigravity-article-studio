@@ -19,6 +19,7 @@ import type {
   ArticleMetadataPatch,
   PlatformId,
   Stage3Annotation,
+  Stage3RevisionMode,
   StageId,
   StudioOverviewPayload,
 } from './types';
@@ -367,11 +368,48 @@ export const App: React.FC = () => {
     }
   };
 
+  const handleRunStage3Diagnosis = async (params: {
+    articleId: string;
+    sourceVersion: number;
+    model: AiModelAlias;
+  }) => {
+    setBusy(true);
+    setLastFallbackPrompt(null);
+    try {
+      const res = await callTool<{
+        dispatched?: boolean;
+        conversationId?: string;
+        prompt?: string;
+        fallbackReason?: string;
+        job?: AiJobRecord;
+      }>('app_run_stage3_diagnosis', {
+        article_id: params.articleId,
+        source_version: params.sourceVersion,
+        model: params.model,
+      });
+
+      if (!res) return;
+      if (res.dispatched && res.job) {
+        setRunningJobs((prev) => [res.job!, ...prev]);
+        showBanner('info', '已启动 AI 诊断，正在向右侧生成可定位批注…');
+      } else if (res.prompt) {
+        setLastFallbackPrompt(res.prompt);
+        showBanner(
+          'warning',
+          res.fallbackReason || '无法直接启动后台会话，请发送至对话或复制诊断 Prompt。',
+        );
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const handleRunStage3Revision = async (params: {
     articleId: string;
     sourceVersion: number;
     generalFeedback: string;
     annotations: Stage3Annotation[];
+    mode?: Stage3RevisionMode;
     model: AiModelAlias;
   }) => {
     setBusy(true);
@@ -391,6 +429,7 @@ export const App: React.FC = () => {
         source_version: params.sourceVersion,
         general_feedback: params.generalFeedback,
         annotations: params.annotations,
+        ...(params.mode ? { mode: params.mode } : {}),
         model: params.model,
       });
 
@@ -669,6 +708,7 @@ export const App: React.FC = () => {
           }}
           onSaveStage={handleSaveStage}
           onSaveStage3State={handleSaveStage3State}
+          onRunStage3Diagnosis={handleRunStage3Diagnosis}
           onRunStage3Revision={handleRunStage3Revision}
           onPromoteToFinal={handlePromoteToFinal}
           onSyncMarkdownOutput={handleSyncMarkdownOutput}

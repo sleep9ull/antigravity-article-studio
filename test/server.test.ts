@@ -435,6 +435,137 @@ test('MCP stdio E2E: resource, entrypoints, tool calls, and 02-draft protection'
       assert.ok(outSc.prompt?.includes('04-final.md'));
     }
 
+    // 7b. Adversarial Stage 03 diagnosis, multi-mode revisions, Stage 01 helpers, and 04-audit.md isolation
+    const saveHumanV2 = await client.callTool({
+      name: 'app_save_stage3_state',
+      arguments: {
+        article_id: articleId,
+        active_version: 2,
+        version: 2,
+        annotations: [
+          {
+            id: 'h_v2_1',
+            version: 2,
+            quote: 'Polished v2',
+            prefix: '',
+            suffix: ' with sharper',
+            blockIndex: 0,
+            comment: 'Keep my opening hook.',
+            author: 'human',
+            createdAt: '2026-12-18T00:00:00.000Z',
+            updatedAt: '2026-12-18T00:00:00.000Z',
+          },
+        ],
+      },
+    });
+    assert.notEqual(saveHumanV2.isError, true);
+
+    const diagWriteRes = await client.callTool({
+      name: 'write_stage3_diagnosis',
+      arguments: {
+        article_id: articleId,
+        version: 2,
+        general_feedback: 'Cut abstract filler in paragraph 2.',
+        annotations: [
+          {
+            quote: 'sharper framing',
+            comment: 'Replace abstract phrasing with concrete benchmark metric.',
+            category: 'specificity',
+          },
+        ],
+      },
+    });
+    assert.notEqual(diagWriteRes.isError, true);
+    const diagSc = diagWriteRes.structuredContent as {
+      addedCount: number;
+      detail: {
+        stage3?: {
+          annotationsByVersion: Record<
+            string,
+            Array<{
+              quote: string;
+              prefix: string;
+              suffix: string;
+              author?: string;
+              category?: string;
+            }>
+          >;
+          generalFeedbackByVersion: Record<string, string>;
+        };
+      };
+    };
+    assert.equal(diagSc.addedCount, 1);
+    const v2Annos = diagSc.detail.stage3?.annotationsByVersion['2'] ?? [];
+    assert.equal(v2Annos.length, 2);
+    assert.equal(v2Annos[0].author, 'human');
+    assert.equal(v2Annos[1].author, 'ai');
+    assert.equal(v2Annos[1].category, 'specificity');
+    assert.equal(v2Annos[1].prefix, 'Polished v2 with ');
+    assert.equal(v2Annos[1].suffix, ' and clarity.');
+    assert.equal(
+      diagSc.detail.stage3?.generalFeedbackByVersion['2'],
+      'Cut abstract filler in paragraph 2.',
+    );
+
+    const diagDispatchRes = await client.callTool({
+      name: 'app_run_stage3_diagnosis',
+      arguments: { article_id: articleId, source_version: 2 },
+    });
+    assert.notEqual(diagDispatchRes.isError, true);
+    const diagDispatchSc = diagDispatchRes.structuredContent as {
+      prompt?: string;
+      sourceFile?: string;
+    };
+    assert.equal(diagDispatchSc.sourceFile, '03-polished-v2.md');
+    assert.ok(diagDispatchSc.prompt?.includes('write_stage3_diagnosis'));
+    assert.ok(diagDispatchSc.prompt?.includes('fluff'));
+
+    const modeChecks: Array<[string, string]> = [
+      ['reorganize', '严格禁止 AI 平滑'],
+      ['targeted', '仅按批注精修'],
+      ['cleanup_dictation', '清理语音口述稿'],
+    ];
+    for (const [mode, marker] of modeChecks) {
+      const mRes = await client.callTool({
+        name: 'app_run_stage3_revision',
+        arguments: { article_id: articleId, source_version: 2, mode },
+      });
+      assert.notEqual(mRes.isError, true);
+      const mSc = mRes.structuredContent as { prompt?: string };
+      assert.ok(mSc.prompt?.includes(marker));
+    }
+
+    const helperActions = [
+      ['topic_sharpen_claim', '论点逼问'],
+      ['topic_research_evidence', '反例与一手弹药'],
+      ['final_slop_check', '04-audit.md'],
+    ] as const;
+    for (const [action, expectedMarker] of helperActions) {
+      const hRes = await client.callTool({
+        name: 'app_run_ai_action',
+        arguments: { article_id: articleId, action },
+      });
+      assert.notEqual(hRes.isError, true);
+      const hSc = hRes.structuredContent as { prompt?: string };
+      assert.ok(hSc.prompt?.includes(expectedMarker));
+    }
+
+    const writeAuditRes = await client.callTool({
+      name: 'write_article_stage',
+      arguments: {
+        article_id: articleId,
+        file: '04-audit.md',
+        content: '1. 开篇直接切入冲突。\n2. 建议第 2 段补充具体数据。',
+      },
+    });
+    assert.notEqual(writeAuditRes.isError, true);
+    const auditDetail = (
+      writeAuditRes.structuredContent as {
+        detail: { article: { derivativeFiles: string[] } };
+      }
+    ).detail;
+    assert.ok(!auditDetail.article.derivativeFiles.includes('04-audit.md'));
+
     // 8. Reset workspace back to built-in plugin default directory
     const resetWsRes = await client.callTool({
       name: 'app_set_workspace',

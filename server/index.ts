@@ -9,9 +9,12 @@ import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 import {
   buildDerivativePrompt,
+  buildFinalSlopAuditPrompt,
   buildPlatformOutputPrompt,
+  buildStage3DiagnosisPrompt,
   buildStage3Prompt,
   buildStage3RevisionPrompt,
+  buildTopicHelperPrompt,
   dispatchConversation,
   pollConversation,
 } from './antigravity.js';
@@ -30,11 +33,13 @@ import {
   prepareStage3Revision,
   promoteStage3ToFinal,
   readStageFile,
+  resolveStage3SourceFile,
   saveStage3Feedback,
   saveStageFile,
   scanWorkspace,
   syncMarkdownOutputDirect,
   upgradeLegacyArticle,
+  writeStage3Diagnosis,
 } from './obsidian.js';
 import {
   defaultDataDir,
@@ -51,6 +56,7 @@ import type {
   AiActionType,
   AiJobRecord,
   PlatformId,
+  Stage3RevisionMode,
   StageId,
   StudioOverviewPayload,
 } from './types.js';
@@ -410,6 +416,46 @@ server.registerTool(
       return okResult(
         `Saved ${args.file} for "${detail.article.title}" (${saved?.wordCount ?? 0} words).`,
         { detail },
+      );
+    } catch (err) {
+      return errResult(err instanceof Error ? err.message : String(err));
+    }
+  },
+);
+
+// 5. Model + App: write Stage 03 adversarial diagnosis annotations directly
+server.registerTool(
+  'write_stage3_diagnosis',
+  {
+    title: 'Write Stage 3 Diagnosis Annotations',
+    description:
+      'Write adversarial editorial diagnosis annotations directly onto a Stage 03 version (or Stage 02 draft baseline version 0) without modifying the article text.',
+    inputSchema: {
+      article_id: z.string().describe('Article ID (folder name).'),
+      version: z.number().describe('Target Stage 03 version number being annotated (use 0 for 02-draft.md baseline).'),
+      annotations: z.array(
+        z.object({
+          quote: z.string().describe('Exact verbatim quote copied from the article text.'),
+          comment: z.string().describe('Direct editorial diagnosis and actionable question/suggestion.'),
+          category: z.enum(['fluff', 'structure', 'logic', 'specificity', 'slop']).optional(),
+        }),
+      ),
+      general_feedback: z.string().optional().describe('Optional top-level structural critique summary.'),
+      replace_existing: z.boolean().optional().describe('Replace previous annotations instead of preserving human annotations.'),
+    },
+  },
+  async (args) => {
+    try {
+      const workspaceDir = requireWorkspaceDir(dataDir);
+      const res = writeStage3Diagnosis(workspaceDir, args.article_id, {
+        version: args.version,
+        annotations: args.annotations,
+        generalFeedback: args.general_feedback,
+        replaceExisting: args.replace_existing,
+      });
+      return okResult(
+        `Saved ${res.addedCount} diagnosis annotation(s) on v${args.version} for "${res.detail.article.title}".`,
+        { detail: res.detail, addedCount: res.addedCount },
       );
     } catch (err) {
       return errResult(err instanceof Error ? err.message : String(err));
@@ -792,6 +838,9 @@ server.registerTool(
         'review_only',
         'polish_light',
         'custom_stage3',
+        'topic_sharpen_claim',
+        'topic_research_evidence',
+        'final_slop_check',
         'generate_derivative',
         'generate_platform_output',
       ]),
@@ -816,7 +865,13 @@ server.registerTool(
       let prompt = '';
       const resolvedSource = args.source_file?.trim() || args.source_stage;
 
-      if (action === 'generate_platform_output') {
+      if (action === 'topic_sharpen_claim' || action === 'topic_research_evidence') {
+        targetFile = '01-topic.md';
+        prompt = buildTopicHelperPrompt(detail, action);
+      } else if (action === 'final_slop_check') {
+        targetFile = '04-audit.md';
+        prompt = buildFinalSlopAuditPrompt(detail);
+      } else if (action === 'generate_platform_output') {
         const platform = (args.platform ?? 'markdown') as PlatformId;
         targetFile = PLATFORM_FILES[platform];
         prompt = buildPlatformOutputPrompt(detail, platform, resolvedSource, args.instructions);
@@ -832,7 +887,11 @@ server.registerTool(
 
       const lsEnv = readLsEnv(dataDir);
       const convTitle =
-        action === 'generate_derivative' || action === 'generate_platform_output'
+        action === 'topic_sharpen_claim' ||
+        action === 'topic_research_evidence' ||
+        action === 'final_slop_check' ||
+        action === 'generate_derivative' ||
+        action === 'generate_platform_output'
           ? `Article Studio: ${detail.article.title} -> ${targetFile}`
           : `Article Studio: ${detail.article.title} (Stage 03)`;
 
@@ -881,6 +940,8 @@ const Stage3AnnotationSchema = z.object({
   suffix: z.string(),
   blockIndex: z.number(),
   comment: z.string(),
+  author: z.enum(['human', 'ai']).optional(),
+  category: z.enum(['fluff', 'structure', 'logic', 'specificity', 'slop']).optional(),
   createdAt: z.string(),
   updatedAt: z.string(),
 });
@@ -916,6 +977,79 @@ server.registerTool(
 );
 
 server.registerTool(
+  'app_run_stage3_diagnosis',
+  {
+    title: 'App Run Stage 3 Diagnosis',
+    description:
+      'Internal UI tool: launch an adversarial editor Agent to annotate Stage 03 (without modifying body text).',
+    inputSchema: {
+      article_id: z.string(),
+      source_version: z.number(),
+      model: z.enum(['pro', 'flash', 'flash_lite']).optional(),
+    },
+    _meta: APP_ONLY_META,
+  },
+  async (args) => {
+    try {
+      const workspaceDir = requireWorkspaceDir(dataDir);
+      const config = loadConfig(dataDir);
+      const detail = getArticleDetail(workspaceDir, args.article_id);
+      const model = args.model ?? config.defaultModel;
+      const sourceFile = resolveStage3SourceFile(detail.article.folderPath, args.source_version);
+      const sourceContent = detail.files.find((f) => f.file === sourceFile)?.content ?? '';
+      if (!sourceContent.trim()) {
+        throw new Error(`${sourceFile} is empty; add content before running AI diagnosis.`);
+      }
+
+      const prompt = buildStage3DiagnosisPrompt(detail, {
+        sourceVersion: args.source_version,
+        sourceFile,
+      });
+
+      const lsEnv = readLsEnv(dataDir);
+      const convTitle = `Article Studio: ${detail.article.title} (诊断 v${args.source_version})`;
+      const dispatch = await dispatchConversation(lsEnv, {
+        title: convTitle,
+        prompt,
+        model,
+        tags: ['stage3_diagnose', `v${args.source_version}`],
+      });
+
+      let job: AiJobRecord | undefined;
+      if (dispatch.dispatched && dispatch.conversationId) {
+        const nowIso = new Date().toISOString();
+        job = {
+          conversationId: dispatch.conversationId,
+          articleId: detail.article.id,
+          action: 'stage3_diagnose',
+          targetFile: '.stage3-meta.json',
+          model,
+          status: 'running',
+          runState: dispatch.runState || 'RUN_STATE_RUNNING',
+          summary: dispatch.summary || '',
+          createdAt: nowIso,
+          updatedAt: nowIso,
+        };
+        upsertAiJob(dataDir, job);
+      }
+
+      return okResult(
+        dispatch.dispatched
+          ? `Dispatched Stage 03 diagnosis (${dispatch.conversationId})`
+          : `Prepared Stage 03 diagnosis prompt`,
+        {
+          ...dispatch,
+          job,
+          sourceFile,
+        },
+      );
+    } catch (err) {
+      return errResult(err instanceof Error ? err.message : String(err));
+    }
+  },
+);
+
+server.registerTool(
   'app_run_stage3_revision',
   {
     title: 'App Run Stage 3 Revision',
@@ -926,6 +1060,7 @@ server.registerTool(
       source_version: z.number(),
       general_feedback: z.string().optional(),
       annotations: z.array(Stage3AnnotationSchema).optional(),
+      mode: z.enum(['reorganize', 'targeted', 'cleanup_dictation']).optional(),
       model: z.enum(['pro', 'flash', 'flash_lite']).optional(),
     },
     _meta: APP_ONLY_META,
@@ -951,6 +1086,7 @@ server.registerTool(
         targetFile: prep.targetFile,
         generalFeedback,
         annotations,
+        mode: args.mode as Stage3RevisionMode | undefined,
       });
 
       const lsEnv = readLsEnv(dataDir);
