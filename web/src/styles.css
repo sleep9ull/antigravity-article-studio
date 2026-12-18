@@ -2761,3 +2761,179 @@ mark.as-anno-mark.pending {
     padding-bottom: 24vh;
   }
 }
+
+/* Stage 02 Collapsible 01 Reference Drawer */
+.stage2-ref-toggle-active {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border-primary));
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+
+.stage2-split {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  overflow: hidden;
+}
+
+.stage2-editor-pane {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  padding: 0 24px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.stage2-editor-pane::-webkit-scrollbar,
+.stage2-ref-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.stage2-ref-pane {
+  width: clamp(320px, 34%, 430px);
+  flex-shrink: 0;
+  min-height: 0;
+  height: 100%;
+  border-left: 1px solid var(--border-secondary);
+  background: color-mix(in srgb, var(--bg-secondary) 55%, var(--bg-primary));
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.stage2-ref-inner {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.stage2-ref-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px 14px 10px;
+  border-bottom: 1px solid var(--border-secondary);
+  flex-shrink: 0;
+}
+
+.stage2-ref-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.stage2-ref-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+
+.stage2-ref-tab:hover {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+
+.stage2-ref-tab.active {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  border-color: color-mix(in srgb, var(--accent) 35%, transparent);
+  font-weight: 600;
+}
+
+.stage2-ref-count {
+  font-size: 10.5px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+}
+
+.stage2-ref-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 14px 18px 30vh;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.stage2-ref-select {
+  margin-bottom: 12px;
+}
+
+.stage2-ref-body {
+  font-size: 13.5px;
+  line-height: 1.78;
+  color: var(--text-primary);
+  user-select: text;
+}
+
+.stage2-ref-body h2 {
+  font-size: 15.5px;
+  font-weight: 700;
+  margin-top: 1.25em;
+  padding-bottom: 5px;
+  border-bottom: 1px solid var(--border-secondary);
+}
+
+.stage2-ref-body h3 {
+  font-size: 14px;
+  font-weight: 650;
+  margin-top: 1.05em;
+}
+
+.stage2-ref-body li + li {
+  margin-top: 0.35em;
+}
+
+.stage2-ref-body strong {
+  color: var(--text-primary);
+  font-weight: 650;
+}
+
+.stage2-ref-empty {
+  padding: 20px 6px;
+  font-size: 12.5px;
+  line-height: 1.7;
+  color: var(--text-tertiary);
+}
+
+@media (max-width: 960px) {
+  .stage2-split.with-ref {
+    flex-direction: column;
+  }
+  .stage2-editor-pane {
+    padding: 0 10px;
+  }
+  .stage2-split.with-ref .stage2-editor-pane {
+    height: auto;
+    min-height: 0;
+    flex: 1;
+  }
+  .stage2-ref-pane {
+    width: 100%;
+    height: auto;
+    max-height: 40vh;
+    border-left: none;
+    border-top: 1px solid var(--border-secondary);
+  }
+  .stage2-ref-scroll {
+    padding-bottom: 24px;
+  }
+}

@@ -13,6 +13,7 @@ import type {
 } from '../types';
 import { MarkdownEditor } from './MarkdownEditor';
 import { Stage1ArtifactCanvas } from './Stage1ArtifactCanvas';
+import { Stage2ReferencePane } from './Stage2ReferencePane';
 import {
   type DerivativeSourceStage,
   StageDerivativesSidebarControls,
@@ -125,6 +126,7 @@ export const WorkbenchView: React.FC<WorkbenchViewProps> = ({
   const { article, files } = detail;
   const stage1Artifacts = useMemo(() => detail.stage1Artifacts ?? [], [detail.stage1Artifacts]);
   const [stage, setStage] = useState<StageId>(initialStage);
+  const [stage2RefOpen, setStage2RefOpen] = useState(false);
   const [selectedPlatform, setSelectedPlatform] = useState<PlatformId>('x');
   const [selectedStage1ArtifactId, setSelectedStage1ArtifactId] = useState<string | null>(
     () => stage1Artifacts[0]?.id ?? null,
@@ -206,6 +208,7 @@ export const WorkbenchView: React.FC<WorkbenchViewProps> = ({
       draftsMapRef.current = {};
       setDirtyFiles({});
       setSaveState('idle');
+      setStage2RefOpen(false);
       setActiveAnnotationId(null);
       feedbackDirtyRef.current = false;
     }
@@ -886,14 +889,28 @@ export const WorkbenchView: React.FC<WorkbenchViewProps> = ({
             )}
 
             {stage === '02' && !article.isLegacySingleFile && (
-              <button
-                type="button"
-                className="btn btn-primary btn-sm"
-                style={{ width: '100%' }}
-                onClick={() => void handleSwitchStage('03')}
-              >
-                进入 03 审核 →
-              </button>
+              <div className="sidebar-panel-stack">
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  style={{ width: '100%' }}
+                  onClick={() => void handleSwitchStage('03')}
+                >
+                  进入 03 审核 →
+                </button>
+                <button
+                  type="button"
+                  className={`btn btn-sm ${stage2RefOpen ? 'stage2-ref-toggle-active' : ''}`}
+                  style={{ width: '100%' }}
+                  onClick={() => setStage2RefOpen((prev) => !prev)}
+                >
+                  {stage2RefOpen
+                    ? '收起 01 参考栏'
+                    : stage1Artifacts.length > 0
+                      ? `展开 01 选题参考 (${stage1Artifacts.length})`
+                      : '展开 01 选题参考'}
+                </button>
+              </div>
             )}
 
             {isStage3Preview && (
@@ -1193,6 +1210,45 @@ export const WorkbenchView: React.FC<WorkbenchViewProps> = ({
                   onDeleteArtifact={(file) => onDeleteStage1Artifact(article.id, file)}
                 />
               </section>
+            </div>
+          ) : stage === '02' && !article.isLegacySingleFile ? (
+            <div className={`stage2-split ${stage2RefOpen ? 'with-ref' : ''}`}>
+              <section className="stage2-editor-pane">
+                <div className="stage-column">
+                  <input
+                    className="pure-inline-title"
+                    value={title}
+                    onChange={(e) => setTitle(e.target.value)}
+                    onBlur={commitTitleIfChanged}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        commitTitleIfChanged();
+                        editorTextareaRef.current?.focus();
+                      }
+                    }}
+                    placeholder="未命名文章"
+                    aria-label="文章标题"
+                  />
+                  <MarkdownEditor
+                    textareaRef={editorTextareaRef}
+                    value={fileContent('02-draft.md')}
+                    onChange={(next) => handleFileChange('02-draft.md', next)}
+                    onSave={() => void flushFileSave('02-draft.md')}
+                    placeholder="开始写作你的人类完整初稿（02-draft.md）..."
+                  />
+                </div>
+              </section>
+
+              {stage2RefOpen && (
+                <aside className="stage2-ref-pane" aria-label="01 选题参考对照">
+                  <Stage2ReferencePane
+                    topicMarkdown={fileContent('01-topic.md')}
+                    artifacts={stage1Artifacts}
+                    onClose={() => setStage2RefOpen(false)}
+                  />
+                </aside>
+              )}
             </div>
           ) : (
             <div className="stage-section">
