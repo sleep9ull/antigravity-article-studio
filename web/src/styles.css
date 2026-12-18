@@ -2763,17 +2763,29 @@ mark.as-anno-mark.pending {
 }
 
 /* Stage 02 Collapsible 01 Reference Drawer */
-.stage2-ref-toggle-active {
-  border-color: color-mix(in srgb, var(--accent) 45%, var(--border-primary));
-  background: var(--accent-soft);
-  color: var(--accent-text);
-}
-
 .stage2-split {
+  position: relative;
   flex: 1;
   min-height: 0;
   display: flex;
   overflow: hidden;
+}
+
+.stage2-ref-fab {
+  position: absolute;
+  top: 14px;
+  right: 18px;
+  z-index: 10;
+  background: var(--bg-primary);
+  color: var(--text-secondary);
+  border-color: var(--border-primary);
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
+}
+
+.stage2-ref-fab:hover:not(:disabled) {
+  color: var(--accent-text);
+  border-color: color-mix(in srgb, var(--accent) 42%, var(--border-primary));
+  background: var(--accent-soft);
 }
 
 .stage2-editor-pane {
@@ -2794,7 +2806,7 @@ mark.as-anno-mark.pending {
 }
 
 .stage2-ref-pane {
-  width: clamp(320px, 34%, 430px);
+  width: clamp(420px, 44%, 560px);
   flex-shrink: 0;
   min-height: 0;
   height: 100%;
@@ -2868,7 +2880,7 @@ mark.as-anno-mark.pending {
   min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
-  padding: 14px 18px 30vh;
+  padding: 16px 24px 30vh;
   scrollbar-width: none;
   -ms-overflow-style: none;
 }
@@ -2878,8 +2890,8 @@ mark.as-anno-mark.pending {
 }
 
 .stage2-ref-body {
-  font-size: 13.5px;
-  line-height: 1.78;
+  font-size: 14px;
+  line-height: 1.82;
   color: var(--text-primary);
   user-select: text;
 }
@@ -2915,6 +2927,10 @@ mark.as-anno-mark.pending {
 }
 
 @media (max-width: 960px) {
+  .stage2-ref-fab {
+    top: 10px;
+    right: 12px;
+  }
   .stage2-split.with-ref {
     flex-direction: column;
   }
@@ -2929,7 +2945,7 @@ mark.as-anno-mark.pending {
   .stage2-ref-pane {
     width: 100%;
     height: auto;
-    max-height: 40vh;
+    max-height: 44vh;
     border-left: none;
     border-top: 1px solid var(--border-secondary);
   }

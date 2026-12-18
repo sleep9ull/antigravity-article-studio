@@ -889,28 +889,14 @@ export const WorkbenchView: React.FC<WorkbenchViewProps> = ({
             )}
 
             {stage === '02' && !article.isLegacySingleFile && (
-              <div className="sidebar-panel-stack">
-                <button
-                  type="button"
-                  className="btn btn-primary btn-sm"
-                  style={{ width: '100%' }}
-                  onClick={() => void handleSwitchStage('03')}
-                >
-                  进入 03 审核 →
-                </button>
-                <button
-                  type="button"
-                  className={`btn btn-sm ${stage2RefOpen ? 'stage2-ref-toggle-active' : ''}`}
-                  style={{ width: '100%' }}
-                  onClick={() => setStage2RefOpen((prev) => !prev)}
-                >
-                  {stage2RefOpen
-                    ? '收起 01 参考栏'
-                    : stage1Artifacts.length > 0
-                      ? `展开 01 选题参考 (${stage1Artifacts.length})`
-                      : '展开 01 选题参考'}
-                </button>
-              </div>
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                style={{ width: '100%' }}
+                onClick={() => void handleSwitchStage('03')}
+              >
+                进入 03 审核 →
+              </button>
             )}
 
             {isStage3Preview && (
@@ -1213,6 +1199,33 @@ export const WorkbenchView: React.FC<WorkbenchViewProps> = ({
             </div>
           ) : stage === '02' && !article.isLegacySingleFile ? (
             <div className={`stage2-split ${stage2RefOpen ? 'with-ref' : ''}`}>
+              {!stage2RefOpen && (
+                <button
+                  type="button"
+                  className="btn btn-sm stage2-ref-fab"
+                  onClick={() => setStage2RefOpen(true)}
+                  title="展开 01 选题参考对照"
+                >
+                  <svg
+                    width="14"
+                    height="14"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.9"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <rect x="3" y="4" width="18" height="16" rx="2" />
+                    <line x1="15" y1="4" x2="15" y2="20" />
+                  </svg>
+                  <span>
+                    选题参考{stage1Artifacts.length > 0 ? ` (${stage1Artifacts.length})` : ''}
+                  </span>
+                </button>
+              )}
+
               <section className="stage2-editor-pane">
                 <div className="stage-column">
                   <input
