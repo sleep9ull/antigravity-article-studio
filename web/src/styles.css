@@ -18,12 +18,12 @@
 
   --border-primary: var(--color-border-primary, rgba(128, 128, 128, 0.22));
   --border-secondary: var(--color-border-secondary, rgba(128, 128, 128, 0.13));
-  --ring-primary: var(--color-ring-primary, #002fa7);
+  --ring-primary: var(--color-ring-primary, #3b6ce2);
 
-  --accent: #002fa7;
-  --accent-hover: #002482;
-  --accent-text: #002fa7;
-  --accent-soft: color-mix(in srgb, #002fa7 11%, transparent);
+  --accent: #3b6ce2;
+  --accent-hover: #2e5cd1;
+  --accent-text: #2b57c7;
+  --accent-soft: color-mix(in srgb, #3b6ce2 10%, transparent);
   --surface-card: color-mix(in srgb, var(--bg-primary) 96%, var(--text-primary) 4%);
   --surface-elevated: color-mix(in srgb, var(--bg-primary) 92%, var(--text-primary) 8%);
   --surface-hover: color-mix(in srgb, var(--bg-primary) 88%, var(--text-primary) 12%);
@@ -34,10 +34,10 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --accent: #2457e6;
-    --accent-hover: #1b46c2;
-    --accent-text: #7aa2ff;
-    --accent-soft: color-mix(in srgb, #2b5ce6 20%, transparent);
+    --accent: #5584f0;
+    --accent-hover: #4372e2;
+    --accent-text: #8eb2ff;
+    --accent-soft: color-mix(in srgb, #5584f0 18%, transparent);
   }
 }
 
@@ -110,7 +110,7 @@ textarea {
   width: 10px;
   height: 10px;
   border-radius: 3px;
-  background: linear-gradient(135deg, #1d4ed8, #002fa7);
+  background: linear-gradient(135deg, #5b89f5, #2e5cd1);
   flex-shrink: 0;
 }
 
@@ -567,15 +567,15 @@ textarea {
 }
 
 .heatmap-cell[data-level='1'] {
-  background: color-mix(in srgb, #2b5ce6 22%, var(--bg-primary));
+  background: color-mix(in srgb, #6090f5 20%, var(--bg-primary));
 }
 
 .heatmap-cell[data-level='2'] {
-  background: color-mix(in srgb, #1d4ed8 46%, var(--bg-primary));
+  background: color-mix(in srgb, #4b7be8 42%, var(--bg-primary));
 }
 
 .heatmap-cell[data-level='3'] {
-  background: color-mix(in srgb, #002fa7 78%, var(--bg-primary));
+  background: color-mix(in srgb, #3b6ce2 68%, var(--bg-primary));
 }
 
 .heatmap-cell[data-level='4'] {
@@ -762,14 +762,14 @@ textarea {
 }
 
 .stage-dot.done {
-  background: var(--bg-success);
-  border-color: color-mix(in srgb, var(--text-success) 35%, transparent);
-  color: var(--text-success);
+  background: var(--accent-soft);
+  border-color: color-mix(in srgb, var(--accent) 28%, transparent);
+  color: var(--accent-text);
 }
 
 .stage-dot.active {
-  background: var(--accent-soft);
-  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
   color: var(--accent-text);
 }
 
@@ -1092,8 +1092,8 @@ textarea {
 }
 
 .step-tab.done:not(.active) .step-num {
-  background: var(--bg-success);
-  color: var(--text-success);
+  background: var(--accent-soft);
+  color: var(--accent-text);
 }
 
 .step-tab.active .step-num {
@@ -1981,8 +1981,8 @@ mark.as-anno-mark.pending {
 .settings-active-pill {
   padding: 1px 7px;
   border-radius: 999px;
-  background: var(--bg-success);
-  color: var(--text-success);
+  background: var(--accent-soft);
+  color: var(--accent-text);
   font-size: 11px;
   font-weight: 600;
   white-space: nowrap;

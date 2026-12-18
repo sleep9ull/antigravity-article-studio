@@ -5,8 +5,8 @@
       <stop offset="100%" stop-color="#090E1A" />
     </linearGradient>
     <linearGradient id="as-accent" x1="56" y1="28" x2="102" y2="86" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#2563EB" />
-      <stop offset="100%" stop-color="#002FA7" />
+      <stop offset="0%" stop-color="#6090F5" />
+      <stop offset="100%" stop-color="#2E5CD1" />
     </linearGradient>
   </defs>
   <rect x="12" y="12" width="104" height="104" rx="24" fill="url(#as-bg)" stroke="#FFFFFF" stroke-opacity="0.16" stroke-width="2" />
