@@ -76,8 +76,6 @@ export const WorkspaceModal: React.FC<WorkspaceModalProps> = ({
 
   const [activeTab, setActiveTab] = useState<SettingsTab>('storage');
   const [storageMode, setStorageMode] = useState<StorageMode>(activeMode);
-  const [manualPath, setManualPath] = useState(isDefaultWorkspace ? '' : workspaceDir);
-  const [createIfMissing, setCreateIfMissing] = useState(true);
   const [model, setModel] = useState<AiModelAlias>(defaultModel);
 
   useEffect(() => {
@@ -90,7 +88,6 @@ export const WorkspaceModal: React.FC<WorkspaceModalProps> = ({
   useEffect(() => {
     if (!open) return;
     setStorageMode(detectStorageMode(workspaceDir, isDefaultWorkspace, detectedVaults));
-    setManualPath(isDefaultWorkspace ? '' : workspaceDir);
   }, [open, workspaceDir, isDefaultWorkspace, detectedVaults]);
 
   useEffect(() => {
@@ -98,15 +95,6 @@ export const WorkspaceModal: React.FC<WorkspaceModalProps> = ({
   }, [defaultModel]);
 
   if (!open) return null;
-
-  const handleApplyPath = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!manualPath.trim()) return;
-    await onSelectPath(manualPath.trim(), createIfMissing);
-    onClose();
-  };
-
-  const normalizedCurrentWs = stripTrailingSlashes(workspaceDir.trim());
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
@@ -221,66 +209,6 @@ export const WorkspaceModal: React.FC<WorkspaceModalProps> = ({
                     <div className="settings-path-box">{workspaceDir}</div>
                   )}
 
-                  {detectedVaults.length > 0 ? (
-                    <div className="vault-list">
-                      {detectedVaults.map((vault) => (
-                        <div key={vault.id} className="vault-box">
-                          <div className="vault-header">
-                            <strong style={{ fontSize: 13 }}>
-                              {vault.name} {vault.open ? '(当前打开)' : ''}
-                            </strong>
-                            <button
-                              type="button"
-                              className="btn btn-sm"
-                              disabled={busy}
-                              onClick={async () => {
-                                await onSelectPath(vault.path, false);
-                                onClose();
-                              }}
-                            >
-                              使用 Vault 根目录
-                            </button>
-                          </div>
-                          <div
-                            style={{
-                              fontSize: 11.5,
-                              color: 'var(--text-tertiary)',
-                              wordBreak: 'break-all',
-                            }}
-                          >
-                            {vault.path}
-                          </div>
-                          {vault.subfolders.length > 0 && (
-                            <div className="vault-chips">
-                              {vault.subfolders.map((sub) => {
-                                const isCurrentChip =
-                                  stripTrailingSlashes(sub.path) === normalizedCurrentWs;
-                                return (
-                                  <button
-                                    key={sub.path}
-                                    type="button"
-                                    className={`folder-chip ${isCurrentChip ? 'active' : ''}`}
-                                    disabled={busy}
-                                    onClick={async () => {
-                                      await onSelectPath(sub.path, false);
-                                      onClose();
-                                    }}
-                                  >
-                                    {sub.name}
-                                  </button>
-                                );
-                              })}
-                            </div>
-                          )}
-                        </div>
-                      ))}
-                    </div>
-                  ) : (
-                    <div style={{ fontSize: 12, color: 'var(--text-tertiary)' }}>
-                      未自动检测到 Obsidian Vault，可在下方通过 Finder 手动选择 Vault 目录。
-                    </div>
-                  )}
-
                   <div style={{ display: 'flex', justifyContent: 'flex-start' }}>
                     <button
                       type="button"
@@ -316,7 +244,7 @@ export const WorkspaceModal: React.FC<WorkspaceModalProps> = ({
                     )}
                   </span>
                   <span className="settings-option-desc">
-                    手动选择或输入本机任意文件夹作为文章存放路径。
+                    选择本机任意文件夹作为文章存放路径。
                   </span>
                 </span>
               </button>
@@ -339,43 +267,6 @@ export const WorkspaceModal: React.FC<WorkspaceModalProps> = ({
                       在 Finder 中选择文件夹…
                     </button>
                   </div>
-                  <form onSubmit={handleApplyPath} className="field-group" style={{ gap: 8 }}>
-                    <label className="field-label" htmlFor="ws-manual-path">
-                      手动输入文件夹路径（支持 ~ 展开）
-                    </label>
-                    <input
-                      id="ws-manual-path"
-                      className="input"
-                      value={manualPath}
-                      onChange={(e) => setManualPath(e.target.value)}
-                      placeholder="~/Documents/Articles"
-                    />
-                    <div
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        gap: 8,
-                        flexWrap: 'wrap',
-                      }}
-                    >
-                      <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12.5 }}>
-                        <input
-                          type="checkbox"
-                          checked={createIfMissing}
-                          onChange={(e) => setCreateIfMissing(e.target.checked)}
-                        />
-                        若目录不存在则自动创建
-                      </label>
-                      <button
-                        type="submit"
-                        className="btn btn-primary btn-sm"
-                        disabled={busy || !manualPath.trim()}
-                      >
-                        应用路径
-                      </button>
-                    </div>
-                  </form>
                 </div>
               )}
             </div>
