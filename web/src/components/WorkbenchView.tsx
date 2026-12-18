@@ -566,10 +566,12 @@ export const WorkbenchView: React.FC<WorkbenchViewProps> = ({
   );
 
   const stage1RunningAction =
+    runningJob?.action === 'topic_feedback' ||
     runningJob?.action === 'topic_sharpen_claim' ||
     runningJob?.action === 'topic_research_evidence'
       ? runningJob.action
       : null;
+  const hasStage1Artifacts = stage1Artifacts.length > 0;
 
   const activeCanvasFile = useMemo(() => {
     if (article.isLegacySingleFile) {
@@ -746,66 +748,40 @@ export const WorkbenchView: React.FC<WorkbenchViewProps> = ({
 
             {stage === '01' && !article.isLegacySingleFile && (
               <div className="sidebar-panel-stack">
-                <button
-                  type="button"
-                  className="btn btn-primary btn-sm"
-                  style={{ width: '100%' }}
-                  onClick={() => void handleSwitchStage('02')}
-                >
-                  去写 02 初稿 →
-                </button>
-
-                <div className="sidebar-divider" />
-
                 <div className="stage-helper-group">
-                  <div className="sidebar-section-title">01 选题打磨（可选）</div>
                   <button
                     type="button"
-                    className="btn btn-sm"
+                    className={`btn btn-sm ${hasStage1Artifacts ? '' : 'btn-primary'}`}
                     style={{ width: '100%' }}
                     disabled={busy || Boolean(runningJob)}
                     onClick={async () => {
                       await flushAllDirty();
                       await onRunAi({
                         articleId: article.id,
-                        action: 'topic_sharpen_claim',
+                        action: 'topic_feedback',
                         model: defaultModel,
                       });
                     }}
-                    title="生成只读论点逼问 Artifact，不改动你的选题原稿"
+                    title="基于当前标题与核心观点生成完整只读选题反馈，不改动原稿"
                   >
-                    {runningJob?.action === 'topic_sharpen_claim' ? (
+                    {stage1RunningAction ? (
                       <>
                         <span className="spinner" />
-                        <span>提炼论点中…</span>
+                        <span>生成选题反馈中…</span>
                       </>
+                    ) : hasStage1Artifacts ? (
+                      '再次生成选题反馈'
                     ) : (
-                      '收敛单一论点（Claim）'
+                      '生成选题反馈'
                     )}
                   </button>
                   <button
                     type="button"
-                    className="btn btn-sm"
+                    className={`btn btn-sm ${hasStage1Artifacts ? 'btn-primary' : ''}`}
                     style={{ width: '100%' }}
-                    disabled={busy || Boolean(runningJob)}
-                    onClick={async () => {
-                      await flushAllDirty();
-                      await onRunAi({
-                        articleId: article.id,
-                        action: 'topic_research_evidence',
-                        model: defaultModel,
-                      });
-                    }}
-                    title="生成只读反例与一手弹药 Artifact，不改动你的选题原稿"
+                    onClick={() => void handleSwitchStage('02')}
                   >
-                    {runningJob?.action === 'topic_research_evidence' ? (
-                      <>
-                        <span className="spinner" />
-                        <span>调研反例中…</span>
-                      </>
-                    ) : (
-                      '调研反例与一手弹药'
-                    )}
+                    去写 02 初稿 →
                   </button>
                 </div>
 
@@ -846,7 +822,12 @@ export const WorkbenchView: React.FC<WorkbenchViewProps> = ({
                             >
                               <div className="stage3-version-top">
                                 <strong>
-                                  #{item.seq} · {item.kind === 'claim' ? '论点逼问' : '反例与弹药'}
+                                  #{item.seq} ·{' '}
+                                  {item.kind === 'feedback'
+                                    ? '选题反馈'
+                                    : item.kind === 'claim'
+                                      ? '论点逼问'
+                                      : '反例与弹药'}
                                 </strong>
                                 <span style={{ fontSize: 11, color: 'var(--text-tertiary)' }}>
                                   {item.wordCount.toLocaleString()} 字

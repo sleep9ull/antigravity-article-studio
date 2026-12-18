@@ -8,7 +8,7 @@ export type AiModelAlias = 'pro' | 'flash' | 'flash_lite';
 
 export type Stage3RevisionMode = 'reorganize' | 'targeted' | 'cleanup_dictation';
 
-export type Stage1ArtifactKind = 'claim' | 'evidence';
+export type Stage1ArtifactKind = 'feedback' | 'claim' | 'evidence';
 
 export interface Stage1Artifact {
   id: string;
@@ -37,6 +37,7 @@ export type AiActionType =
   | 'review_only'
   | 'polish_light'
   | 'custom_stage3'
+  | 'topic_feedback'
   | 'topic_sharpen_claim'
   | 'topic_research_evidence'
   | 'stage3_diagnose'

@@ -38,25 +38,34 @@ function getFilePath(detail: ArticleDetail, fileName: string): string {
 
 export function buildTopicHelperPrompt(
   detail: ArticleDetail,
-  mode: 'topic_sharpen_claim' | 'topic_research_evidence',
+  mode: 'topic_feedback' | 'topic_sharpen_claim' | 'topic_research_evidence',
   targetFile: string,
 ): string {
   const { article } = detail;
   const topicPath = getFilePath(detail, '01-topic.md');
   const targetPath = getFilePath(detail, targetFile);
 
-  const roleTask =
-    mode === 'topic_sharpen_claim'
-      ? `请扮演犀利的选题编辑，帮作者把宽泛想法收窄为**可被反驳的单一命题（Claim）**：
+  let roleTask = '';
+  if (mode === 'topic_feedback') {
+    roleTask = `请扮演资深深度内容主编与严格调研搭档，围绕作者当前在 \`01-topic.md\` 中的核心观点与写作动机，输出一份完整、锐利、可执行的**选题反馈（\`## 选题反馈\`）**，包含以下 4 个部分：
+1. \`### 1. 核心主张（Claim）\`：提炼 **1～2 句可被反驳的单一核心命题**（禁止写成四平八稳、谁都不得罪的“探讨 XXX 的重要性”）。
+2. \`### 2. 读者认知缺口（The Gap）\`：对比「读者此刻的默认认知」与「读完本文后真正需要被扭转的认知」。
+3. \`### 3. 最强反方立场与边界反例\`：构造聪明反对者最有力的质疑（Steelman Counter-Argument），并给出 **2～3 个具体反例或容易忽略的边界条件**，防止单向说教。
+4. \`### 4. 逼出真实细节的追问 & 一手查证线索\`：提出 **2～3 个逼作者调动真实踩坑经历、具体数字或代价的犀利追问**，并列出 **3 条值得查证的一手资料方向**（严禁凭空编造虚假统计数字或不存在的链接）。
+使用清晰、层级分明的 Markdown（\`##\` / \`###\` 标题、要点列表、加粗高亮、引用块等，**不要包含 YAML frontmatter**），将其完整写入 \`${targetFile}\`。`;
+  } else if (mode === 'topic_sharpen_claim') {
+    roleTask = `请扮演犀利的选题编辑，帮作者把宽泛想法收窄为**可被反驳的单一命题（Claim）**：
 1. 基于作者已有思考，提炼 **1～2 句有人可能会反驳的核心主张（Claim）**（禁止写成四平八稳的“探讨 XXX 的重要性”）。
 2. 明确写出 **读者认知缺口（The Gap）**：读者此刻已经知道什么 vs 看完这篇文章后真正需要被改变的认知是什么。
 3. 追问 **2～3 个最犀利的问题**，逼作者调动真实踩坑经历、具体数字或反直觉细节来支撑这个 Claim。
-使用清晰、层级分明的 Markdown（\`##\` / \`###\` 标题、要点列表、加粗高亮、引用块等，**不要包含 YAML frontmatter**），将其写入 \`${targetFile}\`（\`## 论点逼问（Claim & Gap）\`）。`
-      : `请扮演调研搭档，帮作者为这个论点寻找**最强反方视角与一手弹药**：
+使用清晰、层级分明的 Markdown（\`##\` / \`###\` 标题、要点列表、加粗高亮、引用块等，**不要包含 YAML frontmatter**），将其写入 \`${targetFile}\`（\`## 论点逼问（Claim & Gap）\`）。`;
+  } else {
+    roleTask = `请扮演调研搭档，帮作者为这个论点寻找**最强反方视角与一手弹药**：
 1. 构造 **最强反方立场（Steelman Counter-Argument）**：如果反对这个观点的聪明人来反驳，最有力的质疑是什么？
 2. 给出 **2～3 个具体反例、边界条件或容易忽略的反面数据**，避免文章沦为一厢情愿的单向说教。
 3. 列出 **3～5 条值得查证的一手资料线索 / 关键问题**（严禁凭空编造虚假统计数字或不存在的论文链接）。
 使用清晰、层级分明的 Markdown（\`##\` / \`###\` 标题、要点列表、加粗高亮、引用块等，**不要包含 YAML frontmatter**），将其写入 \`${targetFile}\`（\`## 反例与一手弹药\`）。`;
+  }
 
   return `你正在协助用户在 Article Studio 中打磨文章《${article.title}》（article_id: \`${article.id}\`）的第 01 阶段选题。
 

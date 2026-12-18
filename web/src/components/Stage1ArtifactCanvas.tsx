@@ -4,7 +4,7 @@ import { renderSafeMarkdownHtml } from '../utils/markdown';
 
 interface Stage1ArtifactCanvasProps {
   artifact: Stage1Artifact | null;
-  runningAction?: 'topic_sharpen_claim' | 'topic_research_evidence' | null;
+  runningAction?: 'topic_feedback' | 'topic_sharpen_claim' | 'topic_research_evidence' | null;
   onCopyMarkdown: (text: string, label: string) => Promise<void>;
   onDeleteArtifact: (file: string) => Promise<void>;
 }
@@ -56,17 +56,18 @@ export const Stage1ArtifactCanvas: React.FC<Stage1ArtifactCanvasProps> = ({
             <div className="stage1-artifact-empty-running">
               <span className="spinner" />
               <span>
-                {runningAction === 'topic_sharpen_claim'
-                  ? 'Agent 正在提炼单一命题与认知缺口…'
-                  : 'Agent 正在调研反方观点与一手线索…'}
+                {runningAction === 'topic_feedback'
+                  ? 'Agent 正在分析你的选题并生成完整反馈…'
+                  : runningAction === 'topic_sharpen_claim'
+                    ? 'Agent 正在提炼单一命题与认知缺口…'
+                    : 'Agent 正在调研反方观点与一手线索…'}
               </span>
             </div>
           ) : (
             <>
-              <div className="stage1-artifact-empty-title">Agent 参考材料</div>
+              <div className="stage1-artifact-empty-title">Agent 选题反馈</div>
               <p className="stage1-artifact-empty-desc">
-                在左侧撰写并微调核心观点，点击左侧栏「收敛单一论点（Claim）」或「调研反例与一手弹药」，结果将以只读
-                Markdown 呈现于此；每轮产物都会自动保留。
+                在左侧撰写并微调核心观点，点击左侧栏「生成选题反馈」，Agent 将从核心主张、认知缺口、反方质疑与一手追问生成完整只读反馈；每轮产物都会自动保留。
               </p>
             </>
           )}

@@ -805,4 +805,23 @@ test('Stage 01 artifacts: multiple runs preserve history, snapshots, and clean w
   const afterDelete = deleteStage1Artifact(workspace, id, '01-artifact-01-claim.md');
   assert.equal(afterDelete.stage1Artifacts?.length, 1);
   assert.equal(afterDelete.stage1Artifacts?.[0].file, '01-artifact-02-evidence.md');
+
+  // Run 3: unified feedback artifact
+  const prep3 = prepareStage1Artifact(workspace, id, {
+    kind: 'feedback',
+    model: 'pro',
+  });
+  assert.equal(prep3.file, '01-artifact-03-feedback.md');
+  assert.equal(prep3.seq, 3);
+  assert.equal(prep3.title, '选题反馈');
+  saveStageFile(
+    workspace,
+    id,
+    prep3.file,
+    '## 选题反馈\n\n### 1. 核心主张（Claim）\n- 人类逻辑判断是 AI 时代的前置门槛。\n',
+  );
+  const afterFeedback = getArticleDetail(workspace, id);
+  assert.equal(afterFeedback.stage1Artifacts?.length, 2);
+  assert.equal(afterFeedback.stage1Artifacts?.[0].kind, 'feedback');
+  assert.equal(afterFeedback.stage1Artifacts?.[0].title, '选题反馈');
 });

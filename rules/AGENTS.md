@@ -2,7 +2,7 @@ When assisting with writing, reviewing, editing, translating, or adapting articl
 
 - Prefer the `article-studio` MCP tools (`open_article_studio`, `list_articles`, `read_article_stage`, `write_article_stage`, `write_stage3_diagnosis`) when inspecting or updating staged articles.
 - Follow the human-first, anti-smoothing 6-stage writing and publishing pipeline:
-  1. `01-topic.md` & `01-artifact-*.md` — topic title + brief thesis/motivation authored in `01-topic.md`. Stage 01 AI helpers (`topic_sharpen_claim`, `topic_research_evidence`) write read-only Markdown outputs to sequential `01-artifact-*.md` files without altering `01-topic.md`; **do not invent full article outlines or draft prose**.
+  1. `01-topic.md` & `01-artifact-*.md` — topic title + brief thesis/motivation authored in `01-topic.md`. Stage 01 AI helper (`topic_feedback`, plus legacy `topic_sharpen_claim`/`topic_research_evidence`) writes read-only Markdown outputs to sequential `01-artifact-*.md` files without altering `01-topic.md`; **do not invent full article outlines or draft prose**.
   2. `02-draft.md` — the human author's complete original draft (typed or voice-dictated). **Never overwrite a non-empty `02-draft.md`** unless the user explicitly instructs you to edit the human draft (`allow_overwrite_draft: true`).
   3. `03-review.md`, `03-polished.md`, `03-polished-v*.md`, `.stage3-meta.json` — two-beat Stage 03:
      - **Beat 1 (Adversarial Diagnosis)**: critique along 5 red lines (`fluff`, `structure`, `logic`, `specificity`, `slop`) via `write_stage3_diagnosis` **without modifying article text**.

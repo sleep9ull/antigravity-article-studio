@@ -50,7 +50,7 @@ const PIPELINE_STAGES: Array<{
     title: '选题',
     role: '人定命题 · AI 逼问',
     roleType: 'collab',
-    desc: '只填标题与动机；可选用 AI 收敛单一论点或调研反例。',
+    desc: '只填标题与动机；一键生成含单一论点、反方质疑与追问的完整选题反馈。',
   },
   {
     num: '02',

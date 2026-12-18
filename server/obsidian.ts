@@ -81,7 +81,7 @@ const SAFE_ID_RE = /^(?:legacy:)?[^\0/\\]+$/;
 const DERIVATIVE_FILE_RE = /^(?:05-[A-Za-z0-9._-]+|04-(?!final\.md$|audit\.md$)[A-Za-z0-9._-]+)\.md$/;
 const STAGE3_VERSION_FILE_RE = /^03-polished-v(\d+)\.md$/;
 const STAGE3_META_FILENAME = '.stage3-meta.json';
-const STAGE1_ARTIFACT_FILE_RE = /^01-artifact-(\d+)-(claim|evidence)\.md$/;
+const STAGE1_ARTIFACT_FILE_RE = /^01-artifact-(\d+)-(feedback|claim|evidence)\.md$/;
 const STAGE1_META_FILENAME = '.stage1-meta.json';
 
 export function isIgnoredEntry(name: string): boolean {
@@ -124,7 +124,9 @@ export function labelForStageFile(file: string): string {
   const aMatch = file.match(STAGE1_ARTIFACT_FILE_RE);
   if (aMatch) {
     const seqNum = Number.parseInt(aMatch[1], 10);
-    const kindLabel = aMatch[2] === 'claim' ? '论点逼问' : '反例与弹药';
+    const kind = parseStage1ArtifactKind(aMatch[2]);
+    const kindLabel =
+      kind === 'feedback' ? '选题反馈' : kind === 'claim' ? '论点逼问' : '反例与弹药';
     return `01 产物 #${seqNum} · ${kindLabel}`;
   }
   const vMatch = file.match(STAGE3_VERSION_FILE_RE);
@@ -760,7 +762,14 @@ interface RawStage1ArtifactMeta {
   createdAt: string;
 }
 
+function parseStage1ArtifactKind(raw: unknown): Stage1ArtifactKind {
+  if (raw === 'feedback') return 'feedback';
+  if (raw === 'evidence') return 'evidence';
+  return 'claim';
+}
+
 function defaultStage1ArtifactTitle(kind: Stage1ArtifactKind): string {
+  if (kind === 'feedback') return '选题反馈';
   return kind === 'claim' ? '论点逼问（Claim & Gap）' : '反例与一手弹药';
 }
 
@@ -780,7 +789,7 @@ function readRawStage1Meta(folderPath: string): { artifacts: RawStage1ArtifactMe
       ) {
         continue;
       }
-      const kind: Stage1ArtifactKind = item.kind === 'evidence' ? 'evidence' : 'claim';
+      const kind = parseStage1ArtifactKind(item.kind);
       const seqStr = String(item.seq).padStart(2, '0');
       artifacts.push({
         id:
@@ -827,7 +836,7 @@ function listStage1ArtifactFilesOnDisk(
       const m = entry.name.match(STAGE1_ARTIFACT_FILE_RE);
       if (m) {
         const seq = Number.parseInt(m[1], 10);
-        const kind: Stage1ArtifactKind = m[2] === 'evidence' ? 'evidence' : 'claim';
+        const kind = parseStage1ArtifactKind(m[2]);
         if (Number.isFinite(seq) && seq > 0) {
           result.set(entry.name, { seq, kind, file: entry.name });
         }
@@ -1474,7 +1483,7 @@ export function saveStageFile(
   const artifactMatch = file.match(STAGE1_ARTIFACT_FILE_RE);
   if (artifactMatch) {
     const seq = Number.parseInt(artifactMatch[1], 10);
-    const kind: Stage1ArtifactKind = artifactMatch[2] === 'evidence' ? 'evidence' : 'claim';
+    const kind = parseStage1ArtifactKind(artifactMatch[2]);
     const rawMeta = readRawStage1Meta(loc.folderPath);
     if (!rawMeta.artifacts.some((a) => a.file === file)) {
       const rawTopic = existsSync(topicPath) ? readFileSync(topicPath, 'utf8') : '';

@@ -58,6 +58,7 @@ import type {
   AiActionType,
   AiJobRecord,
   PlatformId,
+  Stage1ArtifactKind,
   Stage3RevisionMode,
   StageId,
   StudioOverviewPayload,
@@ -840,6 +841,7 @@ server.registerTool(
         'review_only',
         'polish_light',
         'custom_stage3',
+        'topic_feedback',
         'topic_sharpen_claim',
         'topic_research_evidence',
         'final_slop_check',
@@ -867,8 +869,17 @@ server.registerTool(
       let prompt = '';
       const resolvedSource = args.source_file?.trim() || args.source_stage;
 
-      if (action === 'topic_sharpen_claim' || action === 'topic_research_evidence') {
-        const kind = action === 'topic_sharpen_claim' ? 'claim' : 'evidence';
+      if (
+        action === 'topic_feedback' ||
+        action === 'topic_sharpen_claim' ||
+        action === 'topic_research_evidence'
+      ) {
+        const kind: Stage1ArtifactKind =
+          action === 'topic_feedback'
+            ? 'feedback'
+            : action === 'topic_sharpen_claim'
+              ? 'claim'
+              : 'evidence';
         const prep = prepareStage1Artifact(workspaceDir, args.article_id, { kind, model });
         targetFile = prep.file;
         prompt = buildTopicHelperPrompt(prep.detail, action, targetFile);
@@ -891,6 +902,7 @@ server.registerTool(
 
       const lsEnv = readLsEnv(dataDir);
       const convTitle =
+        action === 'topic_feedback' ||
         action === 'topic_sharpen_claim' ||
         action === 'topic_research_evidence' ||
         action === 'final_slop_check' ||
