@@ -273,6 +273,16 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
     };
   }, [stats.activityByDate]);
 
+  const { finalCount, publishCount } = useMemo(
+    () => ({
+      finalCount: articles.filter((a) => a.stages.final || a.status === 'published').length,
+      publishCount: articles.filter(
+        (a) => a.stages.outputsCount > 0 || a.status === 'published',
+      ).length,
+    }),
+    [articles],
+  );
+
   const filteredArticles = useMemo(() => {
     const q = query.trim().toLowerCase();
     const list = articles.filter((a) => {
@@ -430,9 +440,9 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                 <strong className="momentum-mini-value">{calendarStats.currentStreak} 天</strong>
               </div>
               <div className="momentum-mini-item">
-                <span className="momentum-mini-label">衍生 / 发布</span>
+                <span className="momentum-mini-label">定稿 / 发布</span>
                 <strong className="momentum-mini-value">
-                  {stats.totalDerivatives} / {stats.totalOutputs}
+                  {finalCount} / {publishCount}
                 </strong>
               </div>
             </div>
