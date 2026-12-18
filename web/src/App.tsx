@@ -57,7 +57,8 @@ const EMPTY_OVERVIEW: StudioOverviewPayload = {
   activeJobs: [],
 };
 
-interface BannerState {
+interface ToastState {
+  id: number;
   kind: 'info' | 'success' | 'warning' | 'error';
   text: string;
 }
@@ -81,7 +82,8 @@ export const App: React.FC = () => {
   const [workbenchStage, setWorkbenchStage] = useState<StageId>('01');
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
-  const [banner, setBanner] = useState<BannerState | null>(null);
+  const [toast, setToast] = useState<ToastState | null>(null);
+  const toastIdRef = useRef(0);
   const [workspaceModalOpen, setWorkspaceModalOpen] = useState(false);
   const [newArticleModalOpen, setNewArticleModalOpen] = useState(false);
   const [runningJobs, setRunningJobs] = useState<AiJobRecord[]>([]);
@@ -92,8 +94,17 @@ export const App: React.FC = () => {
     activeArticleIdRef.current = activeArticle?.article.id ?? null;
   }, [activeArticle]);
 
-  const showBanner = useCallback((kind: BannerState['kind'], text: string) => {
-    setBanner({ kind, text });
+  useEffect(() => {
+    if (!toast) return;
+    const timer = window.setTimeout(() => {
+      setToast(null);
+    }, 5000);
+    return () => window.clearTimeout(timer);
+  }, [toast]);
+
+  const showBanner = useCallback((kind: ToastState['kind'], text: string) => {
+    toastIdRef.current += 1;
+    setToast({ id: toastIdRef.current, kind, text });
   }, []);
 
   const callTool = useCallback(
@@ -731,16 +742,20 @@ export const App: React.FC = () => {
         }}
       />
 
-      {banner && (
-        <div className={`banner banner-${banner.kind}`}>
-          <span>{banner.text}</span>
-          <button
-            type="button"
-            className="btn btn-ghost btn-sm"
-            onClick={() => setBanner(null)}
-          >
-            关闭
-          </button>
+      {toast && (
+        <div className="toast-viewport" role="status" aria-live="polite">
+          <div key={toast.id} className={`toast toast-${toast.kind}`}>
+            <span className="toast-dot" aria-hidden="true" />
+            <span className="toast-text">{toast.text}</span>
+            <button
+              type="button"
+              className="toast-close"
+              onClick={() => setToast(null)}
+              aria-label="关闭通知"
+            >
+              ×
+            </button>
+          </div>
         </div>
       )}
 
