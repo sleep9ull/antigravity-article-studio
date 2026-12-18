@@ -387,7 +387,7 @@ export const WorkspaceModal: React.FC<WorkspaceModalProps> = ({
                 默认 AI 模型
               </div>
               <div style={{ fontSize: 12, color: 'var(--text-tertiary)', marginTop: 2 }}>
-                用于 03 结对审查改稿、05 衍生稿与 06 平台发布内容的默认模型。
+                用于 03 审核改稿、05 衍生与 06 发布内容的默认模型。
               </div>
             </div>
 

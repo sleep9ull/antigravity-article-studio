@@ -54,7 +54,7 @@ const STAGE_LABELS: Record<string, string> = {
   '01-topic.md': '01 选题',
   '02-draft.md': '02 初稿',
   '03-review.md': '03 AI 审阅意见',
-  '03-polished.md': '03 结对审查',
+  '03-polished.md': '03 审核',
   '04-final.md': '04 定稿',
   '04-audit.md': '04 发稿前自检',
   '06-x.md': '06 X',
