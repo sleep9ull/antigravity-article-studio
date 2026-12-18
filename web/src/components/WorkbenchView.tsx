@@ -180,7 +180,7 @@ export const WorkbenchView: React.FC<WorkbenchViewProps> = ({
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved'>('idle');
   const autosaveTimerRef = useRef<number | null>(null);
   const prevArticleIdRef = useRef<string>(article.id);
-  const editorTextareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const editorFocusRef = useRef<(() => void) | null>(null);
 
   // Stage 03 state (versioning, inline annotations, general feedback)
   const [stage3Local, setStage3Local] = useState<Stage3State>(detail.stage3 ?? EMPTY_STAGE3);
@@ -1213,14 +1213,14 @@ export const WorkbenchView: React.FC<WorkbenchViewProps> = ({
                       if (e.key === 'Enter') {
                         e.preventDefault();
                         commitTitleIfChanged();
-                        editorTextareaRef.current?.focus();
+                        editorFocusRef.current?.();
                       }
                     }}
                     placeholder="未命名文章"
                     aria-label="文章标题"
                   />
                   <MarkdownEditor
-                    textareaRef={editorTextareaRef}
+                    focusRef={editorFocusRef}
                     value={fileContent('01-topic.md')}
                     onChange={(next) => handleFileChange('01-topic.md', next)}
                     onSave={() => void flushFileSave('01-topic.md')}
@@ -1278,14 +1278,14 @@ export const WorkbenchView: React.FC<WorkbenchViewProps> = ({
                       if (e.key === 'Enter') {
                         e.preventDefault();
                         commitTitleIfChanged();
-                        editorTextareaRef.current?.focus();
+                        editorFocusRef.current?.();
                       }
                     }}
                     placeholder="未命名文章"
                     aria-label="文章标题"
                   />
                   <MarkdownEditor
-                    textareaRef={editorTextareaRef}
+                    focusRef={editorFocusRef}
                     value={fileContent('02-draft.md')}
                     onChange={(next) => handleFileChange('02-draft.md', next)}
                     onSave={() => void flushFileSave('02-draft.md')}
@@ -1352,7 +1352,7 @@ export const WorkbenchView: React.FC<WorkbenchViewProps> = ({
                       if (e.key === 'Enter') {
                         e.preventDefault();
                         commitTitleIfChanged();
-                        editorTextareaRef.current?.focus();
+                        editorFocusRef.current?.();
                       }
                     }}
                     placeholder="未命名文章"
@@ -1365,7 +1365,7 @@ export const WorkbenchView: React.FC<WorkbenchViewProps> = ({
                     </div>
                   ) : (
                     <MarkdownEditor
-                      textareaRef={editorTextareaRef}
+                      focusRef={editorFocusRef}
                       value={activeCanvasContent}
                       onChange={(next) => {
                         if (activeCanvasFile) {

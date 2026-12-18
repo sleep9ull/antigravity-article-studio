@@ -27,6 +27,28 @@ export function stripFrontmatter(markdown: string): string {
   return match ? markdown.slice(match[0].length) : markdown;
 }
 
+export function splitFrontmatter(markdown: string): {
+  frontmatter: string;
+  body: string;
+} {
+  const match = markdown.match(/^---\r?\n[\s\S]*?\r?\n---(?:\r?\n)*/);
+  if (!match) {
+    return { frontmatter: '', body: markdown };
+  }
+  return {
+    frontmatter: match[0],
+    body: markdown.slice(match[0].length),
+  };
+}
+
+export function joinFrontmatter(frontmatter: string, body: string): string {
+  if (!frontmatter) return body;
+  const trimmedFm = frontmatter.replace(/\r?\n+$/, '');
+  const trimmedBody = body.replace(/^\r?\n+/, '');
+  if (!trimmedBody) return `${trimmedFm}\n`;
+  return `${trimmedFm}\n\n${trimmedBody}`;
+}
+
 export function countMarkdownWords(markdown: string): { total: number; readingMinutes: number } {
   const body = stripFrontmatter(markdown)
     .replace(/^```[^\n]*$/gm, ' ')
